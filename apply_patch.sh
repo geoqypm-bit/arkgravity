@@ -12,7 +12,7 @@ shift
 
 OUTPUT_HAP=""
 VERSION_NAME="${AG_PLUS_VERSION:-2.43.1}"
-VERSION_CODE="${AG_VERSION_CODE:-2043002}"
+VERSION_CODE="${AG_VERSION_CODE:-2043003}"
 EXTRA_ARGS=()
 
 while [[ $# -gt 0 ]]; do
@@ -37,11 +37,11 @@ done
 
 if [[ -z "$OUTPUT_HAP" ]]; then
   stem="${INPUT_HAP%.hap}"
-  OUTPUT_HAP="${stem}_ohos_orbit.hap"
+  OUTPUT_HAP="${stem}_arkgravity.hap"
 fi
 
 export NODE_OPTIONS="${NODE_OPTIONS:---jitless}"
-export AG_PLUS_REPO="${AG_PLUS_REPO:-geoqypm-bit/antigravity-ohos-orbit}"
+export AG_PLUS_REPO="${AG_PLUS_REPO:-geoqypm-bit/arkgravity}"
 export AG_PLUS_VERSION="$VERSION_NAME"
 
 TMP_BUILD="$(mktemp -d "${TMPDIR:-/tmp}/ag-ohos-orbit.XXXXXX")"

@@ -1,15 +1,16 @@
-# Antigravity-ohos-orbit
+# ArkGravity
 
-面向 HarmonyOS PC（2in1 / API 26）的 Antigravity 稳定通道增强发行版与上游同步工具链，版本直接对齐 Google Antigravity 桌面稳定版（当前：`2.43.1`）。
+面向 HarmonyOS PC（2in1 / API 26）的桌面增强发行版与上游同步工具链，版本直接对齐 Google Antigravity 桌面稳定版（当前：`2.43.1`）。
 
 ## 核心特性
 
 - **正式稳定通道（Stable）**：将 `dist/paths.js` 切换为官方稳定通道目录 `antigravity`，并在 `harmony.cjs` 启动时原子完成 `antigravity-dev → antigravity` 一次性无损迁移（完整保留对话历史、登录态与插件）。
 - **直接同步 Google 上游**：内置 `sync_google_upstream.sh`，基于 `patchelf` 重定位 Google 官方 Linux ARM64 包中的 `language_server` 至鸿蒙 glibc 兼容加载器（`agloader.bin` + 7 个 `libag*.so`），无需长期依赖第三方移植包更新节奏。
 - **4 幕 WebGL2 开屏动画与一镜到底**：周期表 → Gemini 星标 → 官方彩色 A 标，`clearLogo → logoCleared` 零双影握手，飞行过渡期间彩色平滑过渡至主页主题色。
-- **Claude Studio UI 与窗口体验**：深色中性主题、安全隐藏顶部冗余菜单栏（保留 `Alt` 与全部快捷键）、`ohos.ability.window.isMaximize: true` 首帧全屏冷启动与原生窗口记忆修复。
+- **Claude Studio UI 与窗口体验**：深色中性主题、彻底隐藏顶部冗余菜单栏（禁用 `Alt` 呼出，保留全部快捷键）、`ohos.ability.window.isMaximize: true` 首帧全屏冷启动与原生窗口记忆修复。
 - **运行环境增强**：`tool-env.cjs` 自动注入 `--jitless` 至 `NODE_OPTIONS`。
-- **应用内更新检查**：非阻塞后台检查 `geoqypm-bit/antigravity-ohos-orbit` 最新 Releases（建议每月 1~2 次跟进稳定版）。
+- **应用内更新检查**：非阻塞后台检查 `geoqypm-bit/arkgravity` 最新 Releases（建议每月 1~2 次跟进稳定版）。
+- **品牌避嫌重命名**：窗口标题、页面标题、侧栏品牌文案与发行包名统一为 **ArkGravity**（底层 `bundleName` 保持 `com.example.antigravityhmpc` 以兼容 `ets/modules.abc` 并支持平滑覆盖升级）。
 
 ## DevBox MCP 接入指南
 
@@ -32,7 +33,7 @@
 
 ### 1. 直接安装 Releases 成品包
 
-从 [Releases](https://github.com/geoqypm-bit/antigravity-ohos-orbit/releases) 下载对应版本的未签名 `.hap`，重新签名后安装（`versionCode: 2043001`，可平滑覆盖 `0.1.16`）。
+从 [Releases](https://github.com/geoqypm-bit/arkgravity/releases) 下载对应版本的未签名 `.hap`，重新签名后安装（`versionCode: 2043003`，可平滑覆盖旧版 `0.1.16` / `2043001` / `2043002`）。
 
 ### 2. 对现有鸿蒙 `.hap` 一键重打补丁
 

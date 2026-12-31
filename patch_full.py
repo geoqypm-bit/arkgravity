@@ -36,7 +36,7 @@ def _to_json(val) -> str:
     raise TypeError(f"Unsupported type for JSON serialization: {type(val).__name__}")
 
 PREFERRED_HUB_PATH = "resources/resfile/resources/app/hub.zip"
-PLUS_REPO = os.environ.get("AG_PLUS_REPO", "geoqypm-bit/antigravity-ohos-orbit")
+PLUS_REPO = os.environ.get("AG_PLUS_REPO", "geoqypm-bit/arkgravity")
 PLUS_VERSION = os.environ.get("AG_PLUS_VERSION", "2.43.1")
 COPY_CHUNK_SIZE = 4 * 1024 * 1024
 STUDIO_CSS_NAME = "ag-claude-studio.css"
@@ -454,8 +454,79 @@ if (document.readyState === 'loading') {{
 """)
 
     js_chunks.append(build_update_checker_js(PLUS_REPO, PLUS_VERSION))
+    js_chunks.append(build_brand_relabel_js())
 
     return css_bundle, "".join(js_chunks)
+
+
+def build_brand_relabel_js() -> str:
+    """Safely relabel UI chrome brand strings ('Antigravity'/'Antigravity Dev') to 'ArkGravity'."""
+    return """
+/*__agArkGravityBrandV1*/
+(() => {
+  const TARGET_BRAND = 'ArkGravity';
+  const SKIP_SELECTOR = 'pre, code, textarea, input, [contenteditable="true"], [data-message-id], .markdown, .prose';
+  const CHROME_SELECTOR = 'aside, nav, header, [role="navigation"], [role="banner"]';
+  const EXACT_RE = /^Antigravity(?:\\s+Dev)?$/;
+  let scheduled = false;
+
+  function relabelTitle() {
+    if (document.title && /Antigravity/i.test(document.title)) {
+      document.title = document.title.replace(/Antigravity(?:\\s+Dev)?/gi, TARGET_BRAND);
+    }
+  }
+
+  function relabelNode(root) {
+    if (!root || !root.querySelectorAll) return;
+    const containers = root.matches && root.matches(CHROME_SELECTOR)
+      ? [root, ...root.querySelectorAll(CHROME_SELECTOR)]
+      : root.querySelectorAll(CHROME_SELECTOR);
+    for (const box of containers) {
+      const els = box.querySelectorAll('h1, h2, h3, span, div, a, button');
+      for (const el of els) {
+        if (el.children.length > 0) continue;
+        if (el.closest(SKIP_SELECTOR)) continue;
+        const txt = (el.textContent || '').trim();
+        if (EXACT_RE.test(txt)) {
+          el.textContent = TARGET_BRAND;
+        }
+      }
+    }
+  }
+
+  function run() {
+    scheduled = false;
+    try {
+      relabelTitle();
+      if (document.body) relabelNode(document.body);
+    } catch {}
+  }
+
+  function schedule() {
+    if (scheduled) return;
+    scheduled = true;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(run);
+    } else {
+      setTimeout(run, 16);
+    }
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', run, { once: true });
+  } else {
+    run();
+  }
+
+  try {
+    const target = document.documentElement || document.body;
+    if (target && typeof MutationObserver === 'function') {
+      const mo = new MutationObserver(schedule);
+      mo.observe(target, { childList: true, subtree: true, characterData: true });
+    }
+  } catch {}
+})();
+"""
 
 
 def build_update_checker_js(repo: str, current_version: str) -> str:
@@ -2437,6 +2508,13 @@ def patch_html(html: str) -> str:
     )
     if "</head>" not in patched:
         raise ValueError("Could not find </head> in index.html")
+    patched = re.sub(
+        r"<title>.*?</title>",
+        "<title>ArkGravity</title>",
+        patched,
+        count=1,
+        flags=re.IGNORECASE | re.DOTALL,
+    )
     patched = patched.replace("</head>", css_link, 1)
 
     replacement = (
@@ -2605,7 +2683,7 @@ def patch_electron_utils_js(code: str) -> str:
         "        ...(options?.inactive ? { show: false } : {}),\n"
         "        minWidth: windowState_1.MIN_WINDOW_WIDTH,\n"
         "        minHeight: windowState_1.MIN_WINDOW_HEIGHT,\n"
-        "        title: 'Antigravity',\n"
+        "        title: 'ArkGravity',\n"
         "        icon: getAppIconPath(),\n"
         "        // eslint-disable-next-line no-restricted-syntax -- Hub windows draw custom caption controls on Windows/Linux and use native traffic lights on macOS\n"
         "        titleBarStyle: 'default',\n"

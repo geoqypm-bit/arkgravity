@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Direct Google official Linux ARM64 release sync for Antigravity-ohos-orbit.
+# Direct Google official Linux ARM64 release sync for ArkGravity.
 # Run in HiShell (requires: patchelf, node, python3, tar, and ar/dpkg-deb for .deb inputs).
 #
 # Usage:
@@ -17,7 +17,7 @@ BASE_HAP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 UPSTREAM_PKG="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 VERSION_NAME="$3"
 VERSION_CODE="$4"
-OUTPUT_HAP="${5:-${SCRIPT_DIR}/Antigravity_${VERSION_NAME}_ohos_orbit.hap}"
+OUTPUT_HAP="${5:-${SCRIPT_DIR}/builds/ArkGravity_${VERSION_NAME}_ohos.hap}"
 
 for cmd in patchelf node python3 tar; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
@@ -27,7 +27,7 @@ for cmd in patchelf node python3 tar; do
 done
 
 export NODE_OPTIONS="${NODE_OPTIONS:---jitless}"
-export AG_PLUS_REPO="${AG_PLUS_REPO:-geoqypm-bit/antigravity-ohos-orbit}"
+export AG_PLUS_REPO="${AG_PLUS_REPO:-geoqypm-bit/arkgravity}"
 export AG_PLUS_VERSION="$VERSION_NAME"
 
 WORK="$(mktemp -d "${TMPDIR:-/tmp}/ag-upstream-sync.XXXXXX")"
@@ -116,7 +116,7 @@ for (let i = 0; i < total; i++) {
 throw new Error("index.html not found in upstream hub.zip");
 ' "$HUB_SRC" "$BUILD_DIR/upstream_index.html"
 
-echo "[4/5] Applying Antigravity-ohos-orbit patches and checking syntax ..."
+echo "[4/5] Applying ArkGravity patches and checking syntax ..."
 python3 -B "$SCRIPT_DIR/patch_full.py" --export-dir "$BUILD_DIR" \
   "$BUILD_DIR/upstream_index.html" "$BUILD_DIR/orig_utils.js" "$BUILD_DIR/orig_tool_env.cjs" \
   "$BUILD_DIR/orig_paths.js" "$BUILD_DIR/orig_harmony.cjs"

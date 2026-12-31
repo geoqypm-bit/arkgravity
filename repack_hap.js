@@ -8,7 +8,7 @@ const { execFileSync } = require('child_process');
 
 const WORK_DIR = __dirname;
 const INPUT_HAP = path.join(WORK_DIR, 'builds', 'Antigravity_0.1.16.hap');
-const OUTPUT_HAP = path.join(WORK_DIR, 'builds', 'Antigravity_2.43.1_ohos_orbit.hap');
+const OUTPUT_HAP = path.join(WORK_DIR, 'builds', 'ArkGravity_2.43.1_ohos.hap');
 const PATCH_SCRIPT = path.join(WORK_DIR, 'patch_full.py');
 const HUB_ENTRY = 'resources/resfile/resources/app/hub.zip';
 const UTILS_ENTRY = 'resources/resfile/resources/app/dist/utils.js';
@@ -341,7 +341,7 @@ function main() {
   let extraPerms = false;
   let extractArgs = null;
   let versionName = '2.43.1';
-  let versionCode = 2043002;
+  let versionCode = 2043003;
   let replaceLsPath = null;
   let replaceHubPath = null;
 
