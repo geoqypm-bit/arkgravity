@@ -1,0 +1,601 @@
+'use strict';
+
+const fs = require('node:fs');
+const http = require('node:http');
+const os = require('node:os');
+const path = require('node:path');
+
+const DEVBOX_MCP_URL = 'http://127.0.0.1:18765/mcp';
+const HAITAI_CDP_URL = 'http://127.0.0.1:9222';
+const HAITAI_CDP_VERSION_URL = `${HAITAI_CDP_URL}/json/version`;
+const BUNDLED_BIN_DIR = '/data/storage/el1/bundle/libs/arm64';
+const BUNDLED_NODE = `${BUNDLED_BIN_DIR}/node.bin`;
+const BUNDLED_CHROME_DEVTOOLS_MCP =
+  '/data/storage/el1/bundle/electron/resources/resfile/resources/app/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js';
+
+const USER_DIRS = Object.freeze({
+  userRoot: '/storage/Users/currentUser',
+  desktop: '/storage/Users/currentUser/Desktop',
+  documents: '/storage/Users/currentUser/Documents',
+  downloads: '/storage/Users/currentUser/Download',
+});
+
+const BUNDLED_TOOLS = Object.freeze([
+  ['node', `${BUNDLED_BIN_DIR}/node.bin`],
+  ['npm', `${BUNDLED_BIN_DIR}/npm.bin`],
+  ['python3', `${BUNDLED_BIN_DIR}/python3.bin`],
+  ['git', `${BUNDLED_BIN_DIR}/git.bin`],
+  ['rg', `${BUNDLED_BIN_DIR}/rg.bin`],
+  ['curl', `${BUNDLED_BIN_DIR}/curl.bin`],
+  ['bash', `${BUNDLED_BIN_DIR}/bash.bin`],
+  ['chrome-devtools-mcp', BUNDLED_CHROME_DEVTOOLS_MCP],
+]);
+
+const ALLOWED_LOCAL_PERMISSIONS = new Set([
+  'media',
+  'audioCapture',
+  'videoCapture',
+  'clipboard-read',
+  'clipboard-sanitized-write',
+  'display-capture',
+  'notifications',
+  'fullscreen',
+  'mediaKeySystem',
+]);
+
+function resolveHomeDir(homeDir) {
+  return homeDir || process.env.HOME || os.homedir();
+}
+
+function getMcpConfigPath(homeDir) {
+  return path.join(resolveHomeDir(homeDir), '.gemini', 'config', 'mcp_config.json');
+}
+
+function getCapturesDir(homeDir) {
+  return path.join(resolveHomeDir(homeDir), '.gemini', 'antigravity', 'captures');
+}
+
+function isLocalHubOrigin(rawUrl) {
+  if (typeof rawUrl !== 'string' || !rawUrl) return false;
+  try {
+    const u = new URL(rawUrl);
+    if (u.protocol !== 'http:' && u.protocol !== 'https:') return false;
+    return u.hostname === '127.0.0.1' || u.hostname === 'localhost';
+  } catch {
+    return false;
+  }
+}
+
+function defaultAuthorizeEvent(event) {
+  try {
+    const wcv = require('./wcvIpcHandlers');
+    if (typeof wcv?.isAuthorizedHubMainFrameEvent === 'function') {
+      return Boolean(wcv.isAuthorizedHubMainFrameEvent(event));
+    }
+  } catch {
+    // Fallback used when running in standalone unit tests without full Electron bundle
+  }
+  const sender = event?.sender;
+  if (!sender || sender.isDestroyed?.()) return false;
+  if (sender.getType?.() === 'webview') return false;
+  if (event?.senderFrame?.parent) return false;
+  if (event?.senderFrame && sender.mainFrame && event.senderFrame !== sender.mainFrame) {
+    return false;
+  }
+  const url =
+    (typeof event?.senderFrame?.url === 'string' && event.senderFrame.url) ||
+    (typeof sender.getURL === 'function' ? sender.getURL() : '');
+  return isLocalHubOrigin(url);
+}
+
+async function probeDirectory(dirPath) {
+  try {
+    const items = await fs.promises.readdir(dirPath);
+    return { ok: true, path: dirPath, count: items.length };
+  } catch (err) {
+    const code = err?.code || 'ERR';
+    return { ok: false, path: dirPath, code };
+  }
+}
+
+function probeLocalHttp(urlStr, timeoutMs = 800) {
+  return new Promise((resolve) => {
+    let settled = false;
+    const done = (result) => {
+      if (settled) return;
+      settled = true;
+      resolve(result);
+    };
+    let req;
+    try {
+      req = http.get(urlStr, { timeout: timeoutMs }, (res) => {
+        const chunks = [];
+        let bytes = 0;
+        res.on('data', (chunk) => {
+          if (bytes < 8192) {
+            chunks.push(chunk);
+            bytes += chunk.length;
+          }
+        });
+        res.on('end', () => {
+          const body = Buffer.concat(chunks).toString('utf8');
+          done({ online: true, status: res.statusCode || 0, body });
+        });
+        res.on('error', () => {
+          done({ online: true, status: res.statusCode || 0, body: '' });
+        });
+      });
+      req.on('timeout', () => {
+        req.destroy();
+        done({ online: false, error: 'TIMEOUT' });
+      });
+      req.on('error', (err) => {
+        done({ online: false, error: err?.code || 'ERR' });
+      });
+    } catch (err) {
+      done({ online: false, error: err?.code || 'ERR' });
+    }
+  });
+}
+
+function readMcpConfig(configPath) {
+  try {
+    if (!fs.existsSync(configPath)) return {};
+    const raw = fs.readFileSync(configPath, 'utf8').trim();
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+}
+
+function writeMcpConfigAtomic(configPath, doc) {
+  const dir = path.dirname(configPath);
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const tmpPath = `${configPath}.${process.pid}.${Date.now()}.tmp`;
+  const payload = `${JSON.stringify(doc, null, 2)}\n`;
+  fs.writeFileSync(tmpPath, payload, { encoding: 'utf8', mode: 0o600 });
+  fs.renameSync(tmpPath, configPath);
+}
+
+function getConfiguredPresets(configPath) {
+  const doc = readMcpConfig(configPath);
+  const servers = doc && typeof doc.mcpServers === 'object' && !Array.isArray(doc.mcpServers)
+    ? doc.mcpServers
+    : {};
+  return {
+    devbox: Boolean(servers.devbox),
+    haitaiCdp: Boolean(servers['haitai-browser']),
+  };
+}
+
+function toggleMcpPreset(preset, enabled, homeDir) {
+  if (preset !== 'devbox' && preset !== 'haitai-cdp') {
+    throw new Error(`Unknown MCP preset: ${String(preset)}`);
+  }
+  const configPath = getMcpConfigPath(homeDir);
+  const doc = readMcpConfig(configPath);
+  if (!doc.mcpServers || typeof doc.mcpServers !== 'object' || Array.isArray(doc.mcpServers)) {
+    doc.mcpServers = {};
+  }
+  if (preset === 'devbox') {
+    if (enabled) {
+      doc.mcpServers.devbox = { url: DEVBOX_MCP_URL };
+    } else {
+      delete doc.mcpServers.devbox;
+    }
+  } else if (preset === 'haitai-cdp') {
+    if (enabled) {
+      doc.mcpServers['haitai-browser'] = {
+        command: BUNDLED_NODE,
+        args: [
+          '--jitless',
+          BUNDLED_CHROME_DEVTOOLS_MCP,
+          `--browserUrl=${HAITAI_CDP_URL}`,
+        ],
+      };
+    } else {
+      delete doc.mcpServers['haitai-browser'];
+    }
+  }
+  writeMcpConfigAtomic(configPath, doc);
+  return {
+    ok: true,
+    configPath,
+    configured: getConfiguredPresets(configPath),
+  };
+}
+
+function safeMediaStatus(systemPreferences, kind) {
+  try {
+    if (typeof systemPreferences?.getMediaAccessStatus === 'function') {
+      const val = systemPreferences.getMediaAccessStatus(kind);
+      if (typeof val === 'string' && val) return val;
+    }
+  } catch {
+    // Ignore unsupported platform/kind
+  }
+  return 'unknown';
+}
+
+function installSessionCapabilities(deps, authorizeEvent = defaultAuthorizeEvent) {
+  const { session, desktopCapturer } = deps;
+  const defaultSession = session?.defaultSession;
+  if (!defaultSession) return;
+
+  // NOTE: Intentionally do NOT install setPermissionCheckHandler so Electron's
+  // default File System Access checks remain completely untouched.
+  if (typeof defaultSession.setPermissionRequestHandler === 'function') {
+    defaultSession.setPermissionRequestHandler((webContents, permission, callback, details) => {
+      try {
+        const senderFrame = webContents?.mainFrame || null;
+        const requestingUrl =
+          (typeof details?.requestingUrl === 'string' && details.requestingUrl) ||
+          (typeof details?.securityOrigin === 'string' && details.securityOrigin) ||
+          (typeof webContents?.getURL === 'function' ? webContents.getURL() : '');
+        const isLocal =
+          isLocalHubOrigin(requestingUrl) &&
+          authorizeEvent({ sender: webContents, senderFrame });
+        if (isLocal && ALLOWED_LOCAL_PERMISSIONS.has(permission)) {
+          callback(true);
+          return;
+        }
+      } catch {
+        // Fall through to deny
+      }
+      callback(false);
+    });
+  }
+
+  if (
+    typeof defaultSession.setDisplayMediaRequestHandler === 'function' &&
+    typeof desktopCapturer?.getSources === 'function'
+  ) {
+    defaultSession.setDisplayMediaRequestHandler((request, callback) => {
+      const frame = request?.frame || null;
+      const reqUrl =
+        (typeof frame?.url === 'string' && frame.url) ||
+        (typeof request?.securityOrigin === 'string' && request.securityOrigin) ||
+        '';
+      if (!isLocalHubOrigin(reqUrl) || frame?.parent) {
+        callback({});
+        return;
+      }
+      Promise.resolve(desktopCapturer.getSources({ types: ['screen', 'window'] }))
+        .then((sources) => {
+          if (Array.isArray(sources) && sources.length > 0) {
+            callback({ video: sources[0] });
+          } else {
+            callback({});
+          }
+        })
+        .catch(() => {
+          callback({});
+        });
+    });
+  }
+}
+
+let installed = false;
+
+function install(deps = {}, options = {}) {
+  const forceForTest = options.forceForTest === true;
+  if (installed && !forceForTest) return;
+  if (!forceForTest) installed = true;
+
+  const {
+    app,
+    ipcMain,
+    dialog,
+    shell,
+    clipboard,
+    desktopCapturer,
+    powerSaveBlocker,
+    systemPreferences,
+    BrowserWindow,
+  } = deps;
+  const authorizeEvent = options.authorizeEvent || defaultAuthorizeEvent;
+  const homeDir = resolveHomeDir(options.homeDir);
+  const dirs = options.dirs || USER_DIRS;
+  const devboxUrl = options.devboxUrl || DEVBOX_MCP_URL;
+  const haitaiVersionUrl = options.haitaiVersionUrl || HAITAI_CDP_VERSION_URL;
+  const toolsList = options.toolsList || BUNDLED_TOOLS;
+  const reauthorizeFn =
+    options.reauthorizeFn ||
+    ((win) => require('./pc-projects.cjs').reauthorize(win));
+
+  installSessionCapabilities(deps, authorizeEvent);
+
+  let keepAwakeBlockerId = null;
+
+  const stopKeepAwake = () => {
+    if (keepAwakeBlockerId !== null) {
+      try {
+        powerSaveBlocker?.stop?.(keepAwakeBlockerId);
+      } catch {
+        // Ignore stop errors during shutdown
+      }
+      keepAwakeBlockerId = null;
+    }
+  };
+
+  if (typeof app?.once === 'function') {
+    app.once('will-quit', stopKeepAwake);
+  }
+
+  const assertAuthorized = (event, channel) => {
+    if (!authorizeEvent(event)) {
+      throw new Error(`Unauthorized ${channel} caller`);
+    }
+  };
+
+  const handle = (channel, fn) => {
+    ipcMain.removeHandler?.(channel);
+    ipcMain.handle(channel, async (event, ...args) => {
+      assertAuthorized(event, channel);
+      return await fn(event, ...args);
+    });
+  };
+
+  handle('ark:probe-capabilities', async () => {
+    const configPath = getMcpConfigPath(homeDir);
+    const [userRoot, desktop, documents, downloads, devboxProbe, haitaiProbe] =
+      await Promise.all([
+        probeDirectory(dirs.userRoot),
+        probeDirectory(dirs.desktop),
+        probeDirectory(dirs.documents),
+        probeDirectory(dirs.downloads),
+        probeLocalHttp(devboxUrl, 800),
+        probeLocalHttp(haitaiVersionUrl, 800),
+      ]);
+
+    let haitaiBrowser = null;
+    let haitaiProtocol = null;
+    if (haitaiProbe.online && haitaiProbe.body) {
+      try {
+        const meta = JSON.parse(haitaiProbe.body);
+        if (meta && typeof meta === 'object') {
+          haitaiBrowser = typeof meta.Browser === 'string' ? meta.Browser : null;
+          haitaiProtocol =
+            typeof meta['Protocol-Version'] === 'string' ? meta['Protocol-Version'] : null;
+        }
+      } catch {
+        // Non-JSON response still counts as reachable HTTP endpoint
+      }
+    }
+
+    let clipboardFormats = [];
+    let clipboardOk = false;
+    try {
+      if (typeof clipboard?.availableFormats === 'function') {
+        const f = clipboard.availableFormats();
+        clipboardFormats = Array.isArray(f) ? f.slice(0, 12) : [];
+        clipboardOk = true;
+      }
+    } catch {
+      clipboardOk = false;
+    }
+
+    let keepAwake = false;
+    if (keepAwakeBlockerId !== null) {
+      keepAwake =
+        typeof powerSaveBlocker?.isStarted === 'function'
+          ? Boolean(powerSaveBlocker.isStarted(keepAwakeBlockerId))
+          : true;
+    }
+
+    const configured = getConfiguredPresets(configPath);
+    const tools = toolsList.map(([name, binPath]) => ({
+      name,
+      path: binPath,
+      ok: fs.existsSync(binPath),
+    }));
+
+    return {
+      ok: true,
+      timestamp: Date.now(),
+      dirs: { userRoot, desktop, documents, downloads },
+      media: {
+        microphone: safeMediaStatus(systemPreferences, 'microphone'),
+        camera: safeMediaStatus(systemPreferences, 'camera'),
+        screen: safeMediaStatus(systemPreferences, 'screen'),
+      },
+      clipboard: {
+        ok: clipboardOk,
+        formats: clipboardFormats,
+      },
+      keepAwake: {
+        active: keepAwake,
+        blockerId: keepAwakeBlockerId,
+      },
+      services: {
+        devbox: {
+          url: devboxUrl,
+          online: devboxProbe.online,
+          status: devboxProbe.status || 0,
+          configured: configured.devbox,
+        },
+        haitaiCdp: {
+          url: HAITAI_CDP_URL,
+          online: haitaiProbe.online,
+          status: haitaiProbe.status || 0,
+          browser: haitaiBrowser,
+          protocolVersion: haitaiProtocol,
+          configured: configured.haitaiCdp,
+        },
+      },
+      mcpConfigPath: configPath,
+      tools,
+    };
+  });
+
+  handle('ark:open-system-settings', async () => {
+    try {
+      if (typeof app?.openApplicationInfoEntry === 'function') {
+        await app.openApplicationInfoEntry();
+        return { ok: true, method: 'native' };
+      }
+    } catch {
+      // Fallback to instructional dialog below
+    }
+    if (typeof dialog?.showMessageBox === 'function') {
+      await dialog.showMessageBox({
+        type: 'info',
+        title: 'ArkGravity',
+        message: '请在系统设置的应用管理中打开 ArkGravity，按需开启全盘文件、剪贴板、截屏、辅助操作、麦克风与相机权限。',
+        buttons: ['知道了'],
+      });
+    }
+    return { ok: true, method: 'dialog' };
+  });
+
+  handle('ark:reauthorize-folders', async (event) => {
+    const win =
+      (typeof BrowserWindow?.fromWebContents === 'function' &&
+        BrowserWindow.fromWebContents(event?.sender)) ||
+      null;
+    await reauthorizeFn(win);
+    return { ok: true };
+  });
+
+  handle('ark:request-media-access', async (_event, kind) => {
+    if (kind !== 'microphone' && kind !== 'camera') {
+      return { ok: false, kind: String(kind || ''), status: 'invalid' };
+    }
+    try {
+      if (typeof systemPreferences?.askForMediaAccess === 'function') {
+        const granted = await systemPreferences.askForMediaAccess(kind);
+        const status = granted ? 'granted' : safeMediaStatus(systemPreferences, kind);
+        return { ok: Boolean(granted), kind, status: status === 'unknown' ? 'denied' : status };
+      }
+    } catch (err) {
+      return { ok: false, kind, status: 'error', error: err?.message || String(err) };
+    }
+    return { ok: false, kind, status: safeMediaStatus(systemPreferences, kind) };
+  });
+
+  handle('ark:set-keep-awake', async (_event, enabled) => {
+    const want = Boolean(enabled);
+    if (want) {
+      if (keepAwakeBlockerId === null && typeof powerSaveBlocker?.start === 'function') {
+        keepAwakeBlockerId = powerSaveBlocker.start('prevent-app-suspension');
+      }
+      return {
+        ok: true,
+        keepAwake: keepAwakeBlockerId !== null,
+        blockerId: keepAwakeBlockerId,
+      };
+    }
+    stopKeepAwake();
+    return { ok: true, keepAwake: false, blockerId: null };
+  });
+
+  handle('ark:capture-screen', async (_event, opts) => {
+    if (typeof desktopCapturer?.getSources !== 'function') {
+      return { ok: false, error: '当前环境不支持 desktopCapturer 截屏接口' };
+    }
+    try {
+      const sources = await desktopCapturer.getSources({
+        types: ['screen'],
+        thumbnailSize: { width: 1920, height: 1080 },
+      });
+      if (!Array.isArray(sources) || sources.length === 0 || !sources[0]?.thumbnail) {
+        return { ok: false, error: '未获取到屏幕画面，请先在系统设置中开启「截屏」权限' };
+      }
+      const thumb = sources[0].thumbnail;
+      const png = thumb.toPNG();
+      if (!png || !png.length) {
+        return { ok: false, error: '截屏图像为空，请确认「截屏」权限已授予' };
+      }
+      const capturesDir = getCapturesDir(homeDir);
+      fs.mkdirSync(capturesDir, { recursive: true, mode: 0o700 });
+      const ts = new Date().toISOString().replace(/[:.]/g, '-');
+      const filePath = path.join(capturesDir, `screen-${ts}.png`);
+      fs.writeFileSync(filePath, png, { mode: 0o600 });
+
+      let copiedToClipboard = false;
+      if (opts?.copy !== false && typeof clipboard?.writeImage === 'function') {
+        try {
+          clipboard.writeImage(thumb);
+          copiedToClipboard = true;
+        } catch {
+          copiedToClipboard = false;
+        }
+      }
+
+      const size = typeof thumb.getSize === 'function' ? thumb.getSize() : { width: 0, height: 0 };
+      return {
+        ok: true,
+        path: filePath,
+        width: size.width || 0,
+        height: size.height || 0,
+        bytes: png.length,
+        copiedToClipboard,
+      };
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  });
+
+  handle('ark:toggle-mcp-preset', async (_event, preset, enabled) => {
+    try {
+      return toggleMcpPreset(preset, Boolean(enabled), homeDir);
+    } catch (err) {
+      return { ok: false, error: err?.message || String(err) };
+    }
+  });
+
+  handle('ark:open-local-path', async (_event, target) => {
+    const allowedMap = {
+      home: homeDir,
+      gemini: path.join(homeDir, '.gemini'),
+      desktop: dirs.desktop,
+      documents: dirs.documents,
+      downloads: dirs.downloads,
+      captures: getCapturesDir(homeDir),
+    };
+    const resolved = allowedMap[target];
+    if (!resolved) {
+      return { ok: false, error: `Unknown path target: ${String(target)}` };
+    }
+    if (target === 'captures') {
+      fs.mkdirSync(resolved, { recursive: true, mode: 0o700 });
+    }
+    if (typeof shell?.openPath !== 'function') {
+      return { ok: false, path: resolved, error: 'shell.openPath unavailable' };
+    }
+    const errText = await shell.openPath(resolved);
+    if (errText) {
+      return { ok: false, path: resolved, error: errText };
+    }
+    return { ok: true, path: resolved };
+  });
+
+  handle('ark:relaunch-app', async () => {
+    if (typeof app?.relaunch === 'function' && typeof app?.exit === 'function') {
+      app.relaunch();
+      app.exit(0);
+      return { ok: true };
+    }
+    return { ok: false, error: 'app.relaunch unavailable' };
+  });
+
+  return {
+    stopKeepAwake,
+    getMcpConfigPath: () => getMcpConfigPath(homeDir),
+  };
+}
+
+module.exports = {
+  install,
+  installSessionCapabilities,
+  isLocalHubOrigin,
+  probeDirectory,
+  probeLocalHttp,
+  toggleMcpPreset,
+  getConfiguredPresets,
+  DEVBOX_MCP_URL,
+  HAITAI_CDP_URL,
+  BUNDLED_CHROME_DEVTOOLS_MCP,
+};

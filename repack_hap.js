@@ -21,6 +21,10 @@ const PACK_INFO_ENTRY = 'pack.info';
 const RESOURCES_INDEX_ENTRY = 'resources.index';
 const TRAY_ENTRY = 'resources/resfile/resources/app/dist/tray.js';
 const MAIN_ENTRY = 'resources/resfile/resources/app/dist/main.js';
+const PRELOAD_ENTRY = 'resources/resfile/resources/app/dist/preload.js';
+const IPC_HANDLERS_ENTRY = 'resources/resfile/resources/app/dist/ipcHandlers.js';
+const ARK_BRIDGE_ENTRY = 'resources/resfile/resources/app/dist/ark-ohos-bridge.cjs';
+const ARK_BRIDGE_SRC = path.join(WORK_DIR, 'ark-ohos-bridge.cjs');
 const PC_MAIN_ENTRY = 'resources/resfile/resources/app/dist/pc-main.cjs';
 const PC_PROJECTS_ENTRY = 'resources/resfile/resources/app/dist/pc-projects.cjs';
 const ABC_ENTRY = 'ets/modules.abc';
@@ -249,11 +253,10 @@ function patchResourcesIndex(buf, overrides = {}) {
   let patchedCount = 0;
   const encodePoolStr = (text) => {
     const raw = Buffer.from(text, 'utf8');
-    const nulRaw = Buffer.concat([raw, Buffer.from([0])]);
-    if (nulRaw.length > 0xffff) throw new Error(`resources.index string too long (${nulRaw.length} bytes)`);
-    const entry = Buffer.allocUnsafe(2 + nulRaw.length);
-    entry.writeUInt16LE(nulRaw.length, 0);
-    nulRaw.copy(entry, 2);
+    if (raw.length > 0xffff) throw new Error(`resources.index string too long (${raw.length} bytes)`);
+    const entry = Buffer.allocUnsafe(2 + raw.length);
+    entry.writeUInt16LE(raw.length, 0);
+    raw.copy(entry, 2);
     return entry;
   };
 
@@ -295,8 +298,11 @@ function patchResourcesIndex(buf, overrides = {}) {
       if (off + 2 + len > out.length) {
         throw new Error(`Rebuilt string overflows buffer for id=${rec.id} key=${r.keyIdx}`);
       }
+      if (len > 0 && out[off + 2 + len - 1] === 0) {
+        throw new Error(`Unexpected trailing NUL byte in resources.index for id=${rec.id} key=${r.keyIdx}`);
+      }
       if (r.repl !== null) {
-        const decoded = out.subarray(off + 2, off + 2 + len).toString('utf8').replace(/\0$/, '');
+        const decoded = out.subarray(off + 2, off + 2 + len).toString('utf8');
         if (decoded !== r.repl) {
           throw new Error(`Round-trip mismatch for id=${rec.id} key=${r.keyIdx}: got ${JSON.stringify(decoded)}`);
         }
@@ -659,7 +665,7 @@ function main() {
   let fullPerms = true;
   let extractArgs = null;
   let versionName = '2.43.1';
-  let versionCode = 2043004;
+  let versionCode = 2043005;
   let bundleName = DEFAULT_BUNDLE_NAME;
   let replaceLsPath = null;
   let replaceHubPath = null;
@@ -887,8 +893,61 @@ function main() {
 
     const patchedMain = patchExactText(readEntryBuf(MAIN_ENTRY), MAIN_ENTRY, [
       ['label: `Open ${electron_1.app.getName()}`,', "label: 'Open ArkGravity',", 1],
+      [
+        '(0, webauthn_1.configureSessionWebAuthn)(electron_1.session.defaultSession);',
+        "(0, webauthn_1.configureSessionWebAuthn)(electron_1.session.defaultSession);\n" +
+        "    require('./ark-ohos-bridge.cjs').install({\n" +
+        "        app: electron_1.app,\n" +
+        "        ipcMain: electron_1.ipcMain,\n" +
+        "        session: electron_1.session,\n" +
+        "        dialog: electron_1.dialog,\n" +
+        "        shell: electron_1.shell,\n" +
+        "        clipboard: electron_1.clipboard,\n" +
+        "        desktopCapturer: electron_1.desktopCapturer,\n" +
+        "        powerSaveBlocker: electron_1.powerSaveBlocker,\n" +
+        "        systemPreferences: electron_1.systemPreferences,\n" +
+        "        BrowserWindow: electron_1.BrowserWindow,\n" +
+        "    });",
+        1,
+      ],
     ]);
     console.log(`Will patch ${MAIN_ENTRY} (${patchedMain.count} replacements)`);
+
+    const patchedPreload = patchExactText(readEntryBuf(PRELOAD_ENTRY), PRELOAD_ENTRY, [
+      [
+        "electron_1.contextBridge.exposeInMainWorld('agyComputerPreview', computerPreviewAPI);",
+        "electron_1.contextBridge.exposeInMainWorld('agyComputerPreview', computerPreviewAPI);\n" +
+        "    electron_1.contextBridge.exposeInMainWorld('arkHarmony', {\n" +
+        "        probeCapabilities: () => electron_1.ipcRenderer.invoke('ark:probe-capabilities'),\n" +
+        "        openSystemSettings: () => electron_1.ipcRenderer.invoke('ark:open-system-settings'),\n" +
+        "        reauthorizeFolders: () => electron_1.ipcRenderer.invoke('ark:reauthorize-folders'),\n" +
+        "        requestMediaAccess: (kind) => electron_1.ipcRenderer.invoke('ark:request-media-access', kind),\n" +
+        "        setKeepAwake: (enabled) => electron_1.ipcRenderer.invoke('ark:set-keep-awake', enabled),\n" +
+        "        captureScreen: (opts) => electron_1.ipcRenderer.invoke('ark:capture-screen', opts),\n" +
+        "        toggleMcpPreset: (preset, enabled) => electron_1.ipcRenderer.invoke('ark:toggle-mcp-preset', preset, enabled),\n" +
+        "        openLocalPath: (target) => electron_1.ipcRenderer.invoke('ark:open-local-path', target),\n" +
+        "        relaunchApp: () => electron_1.ipcRenderer.invoke('ark:relaunch-app'),\n" +
+        "    });",
+        1,
+      ],
+    ]);
+    console.log(`Will patch ${PRELOAD_ENTRY} (${patchedPreload.count} replacements)`);
+
+    const patchedIpcHandlers = patchExactText(readEntryBuf(IPC_HANDLERS_ENTRY), IPC_HANDLERS_ENTRY, [
+      [
+        "dialog.showMessageBox({type:'info',title:'Antigravity',\n            message:'请在系统设置的应用管理中打开 Antigravity，查看通知和麦克风权限。'});",
+        "dialog.showMessageBox({type:'info',title:'ArkGravity',\n            message:'请在系统设置的应用管理中打开 ArkGravity，按需开启全盘文件、剪贴板、截屏、辅助操作、麦克风与相机等权限。'});",
+        1,
+      ],
+    ]);
+    console.log(`Will patch ${IPC_HANDLERS_ENTRY} (${patchedIpcHandlers.count} replacements)`);
+
+    if (!fs.existsSync(ARK_BRIDGE_SRC)) {
+      throw new Error(`Missing HarmonyOS bridge file: ${ARK_BRIDGE_SRC}`);
+    }
+    const arkBridgeBuf = fs.readFileSync(ARK_BRIDGE_SRC);
+    const patchedArkBridge = { buf: arkBridgeBuf, crc: crc32(arkBridgeBuf) };
+    console.log(`Will bundle ${ARK_BRIDGE_ENTRY} (${arkBridgeBuf.length} bytes)`);
 
     const patchedPcMain = patchExactText(readEntryBuf(PC_MAIN_ENTRY), PC_MAIN_ENTRY, [
       ["'关于 Antigravity'", "'关于 ArkGravity'", 1],
@@ -950,6 +1009,9 @@ function main() {
     replacements.set(RESOURCES_INDEX_ENTRY, patchedResIdx);
     replacements.set(TRAY_ENTRY, { buf: patchedTray.buf, crc: patchedTray.crc });
     replacements.set(MAIN_ENTRY, { buf: patchedMain.buf, crc: patchedMain.crc });
+    replacements.set(PRELOAD_ENTRY, { buf: patchedPreload.buf, crc: patchedPreload.crc });
+    replacements.set(IPC_HANDLERS_ENTRY, { buf: patchedIpcHandlers.buf, crc: patchedIpcHandlers.crc });
+    replacements.set(ARK_BRIDGE_ENTRY, patchedArkBridge);
     replacements.set(PC_MAIN_ENTRY, { buf: patchedPcMain.buf, crc: patchedPcMain.crc });
     replacements.set(PC_PROJECTS_ENTRY, { buf: patchedPcProjects.buf, crc: patchedPcProjects.crc });
     if (patchedPackInfo) replacements.set(PACK_INFO_ENTRY, patchedPackInfo);
@@ -1029,6 +1091,49 @@ function main() {
       }));
     }
 
+    // Append new bundled entries that did not exist in the input HAP (keeps all .so offsets untouched)
+    const existingEntryNames = new Set(hapEntries.map((e) => e.name));
+    let addedEntriesCount = 0;
+    for (const [name, item] of replacements.entries()) {
+      if (existingEntryNames.has(name)) continue;
+      const nameBuf = Buffer.from(name, 'utf8');
+      const lfhOffset = offset;
+      const lfh = buildLfh({
+        versionNeeded: 20,
+        flags: 0,
+        method: 0,
+        modTime: 0,
+        modDate: 0x0021,
+        crc: item.crc,
+        compSize: item.buf.length,
+        uncompSize: item.buf.length,
+        nameBuf,
+        extraBuf: Buffer.alloc(0),
+      });
+      writeAll(outFd, lfh);
+      offset += lfh.length;
+      writeAll(outFd, item.buf);
+      offset += item.buf.length;
+      cdChunks.push(buildCdh({
+        versionMadeBy: 0x0314,
+        versionNeeded: 20,
+        flags: 0,
+        method: 0,
+        modTime: 0,
+        modDate: 0x0021,
+        crc: item.crc,
+        compSize: item.buf.length,
+        uncompSize: item.buf.length,
+        internalAttr: 0,
+        externalAttr: 0x81a40000,
+        lfhOffset,
+        nameBuf,
+        commentBuf: Buffer.alloc(0),
+      }));
+      addedEntriesCount += 1;
+      console.log(`Appended new HAP entry: ${name} (${item.buf.length} bytes)`);
+    }
+
     const cdOffset = offset;
     const cdBuf = Buffer.concat(cdChunks);
     const eocd = buildEocd(cdChunks.length, cdBuf.length, cdOffset);
@@ -1044,7 +1149,7 @@ function main() {
     const finalSize = fs.statSync(outputHap).size;
     console.log(`Done: ${outputHap}`);
     console.log(`Size: ${finalSize} bytes (${(finalSize / (1024 * 1024)).toFixed(2)} MB)`);
-    console.log(`Total entries: ${hapEntries.length}, SO aligned (4096): ${soAlignedCount}`);
+    console.log(`Total entries: ${hapEntries.length + addedEntriesCount}, SO aligned (4096): ${soAlignedCount}`);
   } catch (err) {
     if (outFd >= 0) fs.closeSync(outFd);
     if (inFd >= 0) fs.closeSync(inFd);

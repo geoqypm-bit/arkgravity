@@ -345,6 +345,7 @@ def build_studio_assets(studio_src_dir: str | None = None) -> tuple[str, str]:
         with open(path, "r", encoding="utf-8") as f:
             css_chunks.append(f"/* === {rel} === */\n" + f.read())
     css_chunks.append(build_agy_palette_override_css())
+    css_chunks.append(build_harmony_hub_css())
     css_bundle = "\n".join(css_chunks)
 
     renderer_defaults = {
@@ -566,8 +567,611 @@ if (document.readyState === 'loading') {{
 
     js_chunks.append(build_update_checker_js(PLUS_REPO, PLUS_VERSION))
     js_chunks.append(build_brand_relabel_js())
+    js_chunks.append(build_harmony_hub_js())
 
     return css_bundle, "".join(js_chunks)
+
+
+def build_harmony_hub_css() -> str:
+    """CSS for the in-app ArkGravity HarmonyOS PC Capabilities Hub modal and trigger pill."""
+    return """
+/* === ArkGravity HarmonyOS PC Capabilities Hub === */
+#ark-hub-trigger {
+  position: fixed;
+  left: 96px;
+  bottom: 10px;
+  z-index: 9990;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 11px;
+  border-radius: 999px;
+  border: 1px solid rgba(138, 180, 248, 0.24);
+  background: rgba(20, 24, 33, 0.90);
+  color: #dbe4f3;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  transition: background 140ms ease, border-color 140ms ease, transform 140ms ease;
+  user-select: none;
+}
+#ark-hub-trigger:hover {
+  background: rgba(34, 42, 58, 0.96);
+  border-color: rgba(138, 180, 248, 0.55);
+  color: #ffffff;
+}
+#ark-hub-trigger .ark-hub-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #34d399;
+  box-shadow: 0 0 8px rgba(52, 211, 153, 0.65);
+}
+#ark-hub-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 100020;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(5, 7, 12, 0.68);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  padding: 20px;
+}
+#ark-hub-backdrop[hidden] {
+  display: none !important;
+}
+#ark-hub-modal {
+  width: min(760px, 94vw);
+  max-height: 86vh;
+  display: flex;
+  flex-direction: column;
+  border-radius: 16px;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  background: #141821;
+  color: #e6ecf5;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.58);
+  overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", sans-serif;
+}
+.ark-hub-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 16px 20px;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+  background: #11151d;
+}
+.ark-hub-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: #f3f6fb;
+}
+.ark-hub-subtitle {
+  font-size: 12px;
+  color: #8c9ab5;
+  margin-top: 2px;
+}
+.ark-hub-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.ark-hub-body {
+  padding: 16px 20px 20px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.ark-hub-section {
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  padding: 14px 16px;
+}
+.ark-hub-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.ark-hub-section-title {
+  font-size: 13px;
+  font-weight: 600;
+  color: #dbe4f3;
+}
+.ark-hub-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(168px, 1fr));
+  gap: 8px;
+}
+.ark-hub-card {
+  padding: 9px 11px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(11, 14, 20, 0.65);
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.ark-hub-card-label {
+  font-size: 12px;
+  color: #c7d2e6;
+  font-weight: 500;
+}
+.ark-hub-badge {
+  display: inline-flex;
+  align-items: center;
+  width: fit-content;
+  font-size: 11px;
+  padding: 2px 7px;
+  border-radius: 999px;
+  font-weight: 500;
+}
+.ark-hub-badge.ok {
+  background: rgba(16, 185, 129, 0.16);
+  color: #6ee7b7;
+  border: 1px solid rgba(16, 185, 129, 0.35);
+}
+.ark-hub-badge.warn {
+  background: rgba(245, 158, 11, 0.15);
+  color: #fcd34d;
+  border: 1px solid rgba(245, 158, 11, 0.35);
+}
+.ark-hub-badge.off {
+  background: rgba(148, 163, 184, 0.14);
+  color: #94a3b8;
+  border: 1px solid rgba(148, 163, 184, 0.28);
+}
+.ark-hub-btn-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 10px;
+}
+.ark-hub-btn {
+  appearance: none;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  background: rgba(255, 255, 255, 0.06);
+  color: #e6ecf5;
+  font-size: 12px;
+  font-weight: 500;
+  padding: 6px 12px;
+  border-radius: 8px;
+  cursor: pointer;
+  transition: background 120ms ease, border-color 120ms ease;
+}
+.ark-hub-btn:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.12);
+  border-color: rgba(138, 180, 248, 0.45);
+}
+.ark-hub-btn:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+.ark-hub-btn.primary {
+  background: #2563eb;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+.ark-hub-btn.primary:hover:not(:disabled) {
+  background: #1d4ed8;
+}
+.ark-hub-btn.danger {
+  background: rgba(239, 68, 68, 0.14);
+  border-color: rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+}
+.ark-hub-service {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 12px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.07);
+  background: rgba(11, 14, 20, 0.65);
+  margin-top: 8px;
+  flex-wrap: wrap;
+}
+.ark-hub-service-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  min-width: 220px;
+}
+.ark-hub-service-desc {
+  font-size: 11px;
+  color: #8c9ab5;
+  word-break: break-all;
+}
+.ark-hub-status-bar {
+  font-size: 12px;
+  color: #9fb3d4;
+  min-height: 18px;
+  padding: 2px 4px;
+  word-break: break-word;
+}
+.ark-hub-status-bar.error {
+  color: #fca5a5;
+}
+.ark-hub-status-bar.ok {
+  color: #6ee7b7;
+}
+.ark-hub-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 8px;
+}
+.ark-hub-chip {
+  font-size: 11px;
+  padding: 3px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(255, 255, 255, 0.1);
+  background: rgba(11, 14, 20, 0.65);
+  color: #cbd5e1;
+}
+.ark-hub-chip.ok {
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #6ee7b7;
+}
+.ark-hub-chip.off {
+  border-color: rgba(239, 68, 68, 0.3);
+  color: #fca5a5;
+}
+"""
+
+
+def build_harmony_hub_js() -> str:
+    """In-app ArkGravity HarmonyOS PC Local Capabilities Hub (safe DOM, zero innerHTML)."""
+    return """
+/*__agHarmonyCapabilitiesHubV1*/
+(() => {
+  const api = window.arkHarmony;
+  if (!api || typeof api.probeCapabilities !== 'function') return;
+  if (document.getElementById('ark-hub-trigger')) return;
+
+  function el(tag, className, text) {
+    const node = document.createElement(tag);
+    if (className) node.className = className;
+    if (text !== undefined && text !== null) node.textContent = String(text);
+    return node;
+  }
+
+  function clear(node) {
+    while (node.firstChild) node.removeChild(node.firstChild);
+  }
+
+  function makeBadge(kind, text) {
+    return el('span', `ark-hub-badge ${kind}`, text);
+  }
+
+  function makeButton(text, variant, onClick) {
+    const btn = el('button', `ark-hub-btn${variant ? ' ' + variant : ''}`, text);
+    btn.type = 'button';
+    btn.addEventListener('click', onClick);
+    return btn;
+  }
+
+  let backdrop = null;
+  let bodyEl = null;
+  let statusBar = null;
+  let isOpen = false;
+  let lastState = null;
+
+  function setStatus(msg, kind) {
+    if (!statusBar) return;
+    statusBar.textContent = msg || '';
+    statusBar.className = `ark-hub-status-bar${kind ? ' ' + kind : ''}`;
+  }
+
+  function mediaBadge(status) {
+    if (status === 'granted') return makeBadge('ok', '已允许');
+    if (status === 'denied' || status === 'restricted') return makeBadge('warn', '未授权 / 已拒绝');
+    if (status === 'not-determined') return makeBadge('warn', '待授权');
+    return makeBadge('off', status || '未知');
+  }
+
+  function dirBadge(info) {
+    if (!info) return makeBadge('off', '未知');
+    if (info.ok) return makeBadge('ok', `可读 (${info.count} 项)`);
+    if (info.code === 'EACCES' || info.code === 'EPERM') return makeBadge('warn', '需要授权');
+    if (info.code === 'ENOENT') return makeBadge('off', '目录不存在');
+    return makeBadge('off', info.code || '不可用');
+  }
+
+  function renderState(state) {
+    lastState = state;
+    if (!bodyEl) return;
+    clear(bodyEl);
+
+    // 1. Permissions & Directories
+    const secPerm = el('div', 'ark-hub-section');
+    const secPermHead = el('div', 'ark-hub-section-head');
+    secPermHead.appendChild(el('div', 'ark-hub-section-title', '1. 系统权限与公共目录状态'));
+    secPerm.appendChild(secPermHead);
+
+    const grid = el('div', 'ark-hub-grid');
+    const items = [
+      ['全盘公共目录', dirBadge(state.dirs?.userRoot)],
+      ['桌面 (Desktop)', dirBadge(state.dirs?.desktop)],
+      ['文档 (Documents)', dirBadge(state.dirs?.documents)],
+      ['下载 (Download)', dirBadge(state.dirs?.downloads)],
+      ['麦克风', mediaBadge(state.media?.microphone)],
+      ['摄像头', mediaBadge(state.media?.camera)],
+      ['屏幕捕获', mediaBadge(state.media?.screen)],
+      [
+        '剪贴板',
+        state.clipboard?.ok
+          ? makeBadge('ok', `可用 (${(state.clipboard.formats || []).length} 种格式)`)
+          : makeBadge('off', '不可用'),
+      ],
+    ];
+    for (const [label, badge] of items) {
+      const card = el('div', 'ark-hub-card');
+      card.appendChild(el('div', 'ark-hub-card-label', label));
+      card.appendChild(badge);
+      grid.appendChild(card);
+    }
+    secPerm.appendChild(grid);
+
+    const permBtns = el('div', 'ark-hub-btn-row');
+    permBtns.appendChild(makeButton('打开系统权限设置', 'primary', async () => {
+      try {
+        await api.openSystemSettings();
+        setStatus('已尝试打开系统设置 → ArkGravity 权限页。', 'ok');
+      } catch (e) {
+        setStatus(`打开设置失败: ${e?.message || e}`, 'error');
+      }
+    }));
+    permBtns.appendChild(makeButton('重新授权项目文件夹', '', async () => {
+      try {
+        await api.reauthorizeFolders();
+        await refresh();
+      } catch (e) {
+        setStatus(`重新授权失败: ${e?.message || e}`, 'error');
+      }
+    }));
+    permBtns.appendChild(makeButton('申请麦克风', '', async () => {
+      const res = await api.requestMediaAccess('microphone');
+      setStatus(`麦克风状态: ${res?.status || 'unknown'}`, res?.ok ? 'ok' : '');
+      await refresh(true);
+    }));
+    permBtns.appendChild(makeButton('申请摄像头', '', async () => {
+      const res = await api.requestMediaAccess('camera');
+      setStatus(`摄像头状态: ${res?.status || 'unknown'}`, res?.ok ? 'ok' : '');
+      await refresh(true);
+    }));
+    permBtns.appendChild(makeButton('刷新状态', '', () => refresh()));
+    secPerm.appendChild(permBtns);
+    bodyEl.appendChild(secPerm);
+
+    // 2. Desktop Productivity & Keep-Awake
+    const secDesk = el('div', 'ark-hub-section');
+    const secDeskHead = el('div', 'ark-hub-section-head');
+    secDeskHead.appendChild(el('div', 'ark-hub-section-title', '2. 桌面效率与后台保活'));
+    const awakeActive = Boolean(state.keepAwake?.active);
+    secDeskHead.appendChild(makeBadge(awakeActive ? 'ok' : 'off', awakeActive ? '防休眠已开启' : '防休眠未开启'));
+    secDesk.appendChild(secDeskHead);
+
+    const deskBtns = el('div', 'ark-hub-btn-row');
+    deskBtns.appendChild(makeButton('一键截屏并复制到剪贴板', 'primary', async () => {
+      setStatus('正在截取主屏幕…', '');
+      try {
+        const res = await api.captureScreen({ copy: true });
+        if (res?.ok) {
+          setStatus(
+            `已截屏 (${res.width}×${res.height}, ${(res.bytes / 1024).toFixed(1)} KB)` +
+              `${res.copiedToClipboard ? '，已复制到剪贴板，可直接 Ctrl+V 粘贴到对话' : ''}：${res.path}`,
+            'ok'
+          );
+        } else {
+          setStatus(`截屏失败: ${res?.error || '未知错误'}`, 'error');
+        }
+      } catch (e) {
+        setStatus(`截屏失败: ${e?.message || e}`, 'error');
+      }
+    }));
+    deskBtns.appendChild(makeButton(awakeActive ? '关闭长任务防休眠' : '开启长任务防休眠', awakeActive ? 'danger' : '', async () => {
+      try {
+        const res = await api.setKeepAwake(!awakeActive);
+        setStatus(res?.keepAwake ? '已开启长任务防休眠（prevent-app-suspension）。' : '已关闭长任务防休眠。', 'ok');
+        await refresh(true);
+      } catch (e) {
+        setStatus(`切换防休眠失败: ${e?.message || e}`, 'error');
+      }
+    }));
+    secDesk.appendChild(deskBtns);
+    bodyEl.appendChild(secDesk);
+
+    // 3. Local Service Integrations (MCP)
+    const secMcp = el('div', 'ark-hub-section');
+    const secMcpHead = el('div', 'ark-hub-section-head');
+    secMcpHead.appendChild(el('div', 'ark-hub-section-title', '3. 本机服务直连（MCP）'));
+    secMcpHead.appendChild(makeButton('重启应用使 MCP 生效', '', async () => {
+      await api.relaunchApp();
+    }));
+    secMcp.appendChild(secMcpHead);
+
+    const services = [
+      {
+        preset: 'devbox',
+        title: 'DevBox MCP 工具链',
+        info: state.services?.devbox,
+        desc: state.services?.devbox?.url || 'http://127.0.0.1:18765/mcp',
+      },
+      {
+        preset: 'haitai-cdp',
+        title: '海泰浏览器 CDP 直连',
+        info: state.services?.haitaiCdp,
+        desc: state.services?.haitaiCdp?.browser
+          ? `${state.services.haitaiCdp.url} · ${state.services.haitaiCdp.browser}`
+          : `${state.services?.haitaiCdp?.url || 'http://127.0.0.1:9222'}（需开启调试端口 9222）`,
+      },
+    ];
+    for (const svc of services) {
+      const row = el('div', 'ark-hub-service');
+      const meta = el('div', 'ark-hub-service-meta');
+      const titleRow = el('div', '');
+      titleRow.style.display = 'flex';
+      titleRow.style.alignItems = 'center';
+      titleRow.style.gap = '8px';
+      titleRow.appendChild(el('span', 'ark-hub-card-label', svc.title));
+      titleRow.appendChild(makeBadge(svc.info?.online ? 'ok' : 'off', svc.info?.online ? '在线' : '未检测到'));
+      titleRow.appendChild(makeBadge(svc.info?.configured ? 'ok' : 'off', svc.info?.configured ? '已接入配置' : '未配置'));
+      meta.appendChild(titleRow);
+      meta.appendChild(el('div', 'ark-hub-service-desc', svc.desc));
+      row.appendChild(meta);
+
+      const configured = Boolean(svc.info?.configured);
+      row.appendChild(makeButton(configured ? '移除配置' : '一键接入', configured ? 'danger' : 'primary', async () => {
+        try {
+          const res = await api.toggleMcpPreset(svc.preset, !configured);
+          if (res?.ok) {
+            setStatus(`已${configured ? '移除' : '写入'} ${svc.title} 至 ${res.configPath}，重启应用后生效。`, 'ok');
+            await refresh(true);
+          } else {
+            setStatus(`更新配置失败: ${res?.error || '未知错误'}`, 'error');
+          }
+        } catch (e) {
+          setStatus(`更新配置失败: ${e?.message || e}`, 'error');
+        }
+      }));
+      secMcp.appendChild(row);
+    }
+    bodyEl.appendChild(secMcp);
+
+    // 4. Quick Folders & Built-in Toolchain
+    const secTools = el('div', 'ark-hub-section');
+    secTools.appendChild(el('div', 'ark-hub-section-title', '4. 快捷目录与内置工具链'));
+    const dirBtns = el('div', 'ark-hub-btn-row');
+    for (const [target, label] of [
+      ['documents', '打开文档'],
+      ['desktop', '打开桌面'],
+      ['downloads', '打开下载'],
+      ['captures', '打开截屏目录'],
+      ['gemini', '打开 ~/.gemini'],
+    ]) {
+      dirBtns.appendChild(makeButton(label, '', async () => {
+        const res = await api.openLocalPath(target);
+        if (!res?.ok) {
+          setStatus(`打开目录失败: ${res?.error || '未知错误'}`, 'error');
+        } else {
+          setStatus(`已打开: ${res.path}`, 'ok');
+        }
+      }));
+    }
+    secTools.appendChild(dirBtns);
+
+    const chips = el('div', 'ark-hub-chips');
+    for (const t of state.tools || []) {
+      chips.appendChild(el('span', `ark-hub-chip ${t.ok ? 'ok' : 'off'}`, `${t.ok ? '✓' : '×'} ${t.name}`));
+    }
+    secTools.appendChild(chips);
+    bodyEl.appendChild(secTools);
+
+    bodyEl.appendChild(statusBar);
+  }
+
+  async function refresh(keepStatus) {
+    if (!keepStatus) setStatus('正在探测本机权限与服务状态…', '');
+    try {
+      const state = await api.probeCapabilities();
+      if (state?.ok) {
+        renderState(state);
+        if (!keepStatus) setStatus('状态已刷新。', 'ok');
+      } else {
+        setStatus('探测返回异常状态。', 'error');
+      }
+    } catch (e) {
+      setStatus(`探测失败: ${e?.message || e}`, 'error');
+    }
+  }
+
+  function ensureModal() {
+    if (backdrop) return;
+    backdrop = el('div', '');
+    backdrop.id = 'ark-hub-backdrop';
+    backdrop.hidden = true;
+    backdrop.addEventListener('click', (e) => {
+      if (e.target === backdrop) closeModal();
+    });
+
+    const modal = el('div', '');
+    modal.id = 'ark-hub-modal';
+    modal.setAttribute('role', 'dialog');
+    modal.setAttribute('aria-modal', 'true');
+    modal.setAttribute('aria-label', 'ArkGravity 鸿蒙 PC 本机能力中心');
+
+    const header = el('div', 'ark-hub-header');
+    const titleBox = el('div', '');
+    titleBox.appendChild(el('div', 'ark-hub-title', 'ArkGravity · 鸿蒙 PC 本机能力中心'));
+    titleBox.appendChild(el('div', 'ark-hub-subtitle', '统一管理本机权限、文件夹授权、截屏、防休眠与 DevBox / 海泰浏览器直连'));
+    header.appendChild(titleBox);
+
+    const actions = el('div', 'ark-hub-header-actions');
+    actions.appendChild(makeButton('关闭', '', closeModal));
+    header.appendChild(actions);
+
+    bodyEl = el('div', 'ark-hub-body');
+    statusBar = el('div', 'ark-hub-status-bar', '就绪。');
+
+    modal.appendChild(header);
+    modal.appendChild(bodyEl);
+    backdrop.appendChild(modal);
+    document.body.appendChild(backdrop);
+  }
+
+  function openModal() {
+    ensureModal();
+    isOpen = true;
+    backdrop.hidden = false;
+    if (lastState) renderState(lastState);
+    void refresh(false);
+  }
+
+  function closeModal() {
+    isOpen = false;
+    if (backdrop) backdrop.hidden = true;
+  }
+
+  function mountTrigger() {
+    if (document.getElementById('ark-hub-trigger') || !document.body) return;
+    const btn = el('button', '');
+    btn.id = 'ark-hub-trigger';
+    btn.type = 'button';
+    btn.title = '打开 ArkGravity 鸿蒙 PC 本机能力中心';
+    btn.appendChild(el('span', 'ark-hub-dot'));
+    btn.appendChild(el('span', '', '鸿蒙能力'));
+    btn.addEventListener('click', () => {
+      if (isOpen) closeModal();
+      else openModal();
+    });
+    document.body.appendChild(btn);
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && isOpen) {
+      e.preventDefault();
+      closeModal();
+    }
+  });
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', mountTrigger, { once: true });
+  } else {
+    mountTrigger();
+  }
+})();
+"""
 
 
 def build_brand_relabel_js() -> str:
