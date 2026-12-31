@@ -12,7 +12,7 @@ shift
 
 OUTPUT_HAP=""
 VERSION_NAME="${AG_PLUS_VERSION:-2.43.1}"
-VERSION_CODE="${AG_VERSION_CODE:-2043006}"
+VERSION_CODE="${AG_VERSION_CODE:-2043007}"
 EXTRA_ARGS=()
 
 while [[ $# -gt 0 ]]; do
@@ -67,6 +67,25 @@ node --check "$TMP_BUILD/tool-env.cjs"
 node --check "$TMP_BUILD/paths.js"
 node --check "$TMP_BUILD/harmony.cjs"
 node --check "$TMP_BUILD/ag-claude-studio.js"
+node --check "$SCRIPT_DIR/ark-ohos-bridge.cjs"
+node --check "$SCRIPT_DIR/ark-cua-mcp.cjs"
+node -e '
+const fs = require("fs");
+const code = fs.readFileSync(process.argv[1], "utf8");
+const expected = "getHubWebContents(win)?.once?.(\x27did-finish-load\x27, forceArkTitle)";
+if (!code.includes(expected)) {
+  throw new Error("utils.js missing safe getHubWebContents(win)?.once?.(\x27did-finish-load\x27, forceArkTitle)");
+}
+const start = code.indexOf("const __agWindowPatchV2");
+const end = code.indexOf("const hubContents = getHubWebContents(win);", start);
+if (start < 0 || end < 0) {
+  throw new Error("utils.js missing expected __agWindowPatchV2 / hubContents markers");
+}
+const slice = code.slice(start, end);
+if (/\bhubContents\b/.test(slice)) {
+  throw new Error("utils.js references hubContents before declaration (TDZ risk)");
+}
+' "$TMP_BUILD/utils.js"
 node -e '
 const fs = require("fs");
 const html = fs.readFileSync(process.argv[1], "utf8");

@@ -3479,7 +3479,7 @@ def patch_electron_utils_js(code: str) -> str:
         "        }\n"
         "    });\n"
         "    win.once?.('ready-to-show', forceArkTitle);\n"
-        "    hubContents.once?.('did-finish-load', forceArkTitle);\n"
+        "    getHubWebContents(win)?.once?.('did-finish-load', forceArkTitle);\n"
         "    const __agTitleTimer = setTimeout(forceArkTitle, 350);\n"
         "    win.once?.('closed', () => clearTimeout(__agTitleTimer));\n"
         "    if (initialWindowState.isFullScreen) {\n"
