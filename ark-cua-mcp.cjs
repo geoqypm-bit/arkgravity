@@ -23,22 +23,40 @@ function getBridgeMetaPath() {
   return path.join(home, '.gemini', 'antigravity', '.ark-bridge.json');
 }
 
-function callElectronBridge(reqPath, reqPayload, timeoutMs = 15000) {
+const bridgeAgent = new http.Agent({ keepAlive: true, maxSockets: 4 });
+let cachedBridgeMeta = null;
+let cachedScreenInfo = null;
+
+function readBridgeMetaCached(forceRefresh = false) {
+  if (!forceRefresh && cachedBridgeMeta && cachedBridgeMeta.port && cachedBridgeMeta.token) {
+    return cachedBridgeMeta;
+  }
+  const metaPath = getBridgeMetaPath();
+  if (!fs.existsSync(metaPath)) {
+    cachedBridgeMeta = null;
+    return null;
+  }
+  const meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+  if (!meta || !meta.port || !meta.token) {
+    cachedBridgeMeta = null;
+    return null;
+  }
+  cachedBridgeMeta = meta;
+  return meta;
+}
+
+function callElectronBridge(reqPath, reqPayload, timeoutMs = 15000, isRetry = false) {
   return new Promise((resolve) => {
-    const metaPath = getBridgeMetaPath();
     let meta;
     try {
-      if (!fs.existsSync(metaPath)) {
+      meta = readBridgeMetaCached(isRetry);
+      if (!meta) {
         resolve({ ok: false, missing: true, error: 'Electron bridge metadata not found' });
         return;
       }
-      meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
     } catch (err) {
+      cachedBridgeMeta = null;
       resolve({ ok: false, missing: true, error: `Failed to read bridge metadata: ${err?.message || String(err)}` });
-      return;
-    }
-    if (!meta || !meta.port || !meta.token) {
-      resolve({ ok: false, missing: true, error: 'Invalid Electron bridge metadata' });
       return;
     }
     const payload = JSON.stringify(reqPayload || {});
@@ -48,6 +66,7 @@ function callElectronBridge(reqPath, reqPayload, timeoutMs = 15000) {
         port: Number(meta.port),
         path: reqPath,
         method: 'POST',
+        agent: bridgeAgent,
         timeout: timeoutMs,
         headers: {
           'Content-Type': 'application/json',
@@ -84,6 +103,11 @@ function callElectronBridge(reqPath, reqPayload, timeoutMs = 15000) {
       resolve({ ok: false, error: `Electron bridge ${reqPath} timeout` });
     });
     req.on('error', (err) => {
+      cachedBridgeMeta = null;
+      if (!isRetry) {
+        callElectronBridge(reqPath, reqPayload, timeoutMs, true).then(resolve);
+        return;
+      }
       resolve({ ok: false, missing: true, error: `Electron bridge error: ${err?.message || String(err)}` });
     });
     req.write(payload);
@@ -91,10 +115,18 @@ function callElectronBridge(reqPath, reqPayload, timeoutMs = 15000) {
   });
 }
 
-function captureViaElectronBridge(filePath, fmt, quality, timeoutMs = 15000) {
+function captureViaElectronBridge(filePath, fmt, quality, timeoutMs = 15000, opts = {}) {
   return callElectronBridge(
     '/capture',
-    { format: fmt, quality, outputPath: filePath },
+    {
+      format: fmt,
+      quality,
+      ...(filePath ? { outputPath: filePath } : {}),
+      inline: opts.inline === true,
+      saveToDisk: opts.saveToDisk !== false,
+      ...(opts.width ? { width: opts.width } : {}),
+      ...(opts.height ? { height: opts.height } : {}),
+    },
     timeoutMs,
   );
 }
@@ -147,13 +179,17 @@ async function resolveCoords(x, y, coordSpace) {
     return { x: Math.round(nx), y: Math.round(ny), physical: true };
   }
   if (space === 'normalized_1000') {
-    const info = await runCua(['info'], 5000);
-    if (!info || info.ok === false || !info.logicalWidth || !info.logicalHeight) {
-      throw new Error(`Unable to read display dimensions for normalized_1000 mapping: ${JSON.stringify(info)}`);
+    if (!cachedScreenInfo) {
+      const info = await execCuaAction('info', {}, ['info'], 5000);
+      if (info && info.ok !== false && info.logicalWidth && info.logicalHeight) {
+        cachedScreenInfo = info;
+      } else {
+        throw new Error(`Unable to read display dimensions for normalized_1000 mapping: ${JSON.stringify(info)}`);
+      }
     }
     return {
-      x: Math.round((nx / 1000) * info.logicalWidth),
-      y: Math.round((ny / 1000) * info.logicalHeight),
+      x: Math.round((nx / 1000) * cachedScreenInfo.logicalWidth),
+      y: Math.round((ny / 1000) * cachedScreenInfo.logicalHeight),
       physical: false,
     };
   }
@@ -200,6 +236,8 @@ const TOOLS = [
         coordSpace: { type: 'string', enum: ['logical', 'physical', 'normalized_1000'], default: 'logical' },
         button: { type: 'string', enum: ['left', 'right', 'middle'], default: 'left' },
         count: { type: 'integer', enum: [1, 2], default: 1 },
+        screenshotAfter: { type: 'boolean', default: false },
+        waitMs: { type: 'integer', minimum: 0, maximum: 5000, default: 300 },
       },
       required: ['x', 'y'],
       additionalProperties: false,
@@ -214,6 +252,8 @@ const TOOLS = [
         x: { type: 'number' },
         y: { type: 'number' },
         coordSpace: { type: 'string', enum: ['logical', 'physical', 'normalized_1000'], default: 'logical' },
+        screenshotAfter: { type: 'boolean', default: false },
+        waitMs: { type: 'integer', minimum: 0, maximum: 5000, default: 300 },
       },
       required: ['x', 'y'],
       additionalProperties: false,
@@ -232,6 +272,8 @@ const TOOLS = [
         coordSpace: { type: 'string', enum: ['logical', 'physical', 'normalized_1000'], default: 'logical' },
         steps: { type: 'integer', minimum: 2, maximum: 60, default: 12 },
         durationMs: { type: 'integer', minimum: 20, maximum: 5000, default: 240 },
+        screenshotAfter: { type: 'boolean', default: false },
+        waitMs: { type: 'integer', minimum: 0, maximum: 5000, default: 300 },
       },
       required: ['x1', 'y1', 'x2', 'y2'],
       additionalProperties: false,
@@ -248,6 +290,8 @@ const TOOLS = [
         delta: { type: 'number' },
         axis: { type: 'string', enum: ['vertical', 'horizontal'], default: 'vertical' },
         coordSpace: { type: 'string', enum: ['logical', 'physical', 'normalized_1000'], default: 'logical' },
+        screenshotAfter: { type: 'boolean', default: false },
+        waitMs: { type: 'integer', minimum: 0, maximum: 5000, default: 300 },
       },
       required: ['x', 'y', 'delta'],
       additionalProperties: false,
@@ -260,6 +304,8 @@ const TOOLS = [
       type: 'object',
       properties: {
         combo: { type: 'string', minLength: 1 },
+        screenshotAfter: { type: 'boolean', default: false },
+        waitMs: { type: 'integer', minimum: 0, maximum: 5000, default: 300 },
       },
       required: ['combo'],
       additionalProperties: false,
@@ -267,13 +313,34 @@ const TOOLS = [
   },
   {
     name: 'computer_type',
-    description: 'Type printable ASCII text using keyboard events.',
+    description: 'Type ASCII or Unicode/Chinese text (uses fast clipboard paste when needed).',
     inputSchema: {
       type: 'object',
       properties: {
         text: { type: 'string' },
+        screenshotAfter: { type: 'boolean', default: false },
+        waitMs: { type: 'integer', minimum: 0, maximum: 5000, default: 300 },
       },
       required: ['text'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'computer_batch',
+    description: 'Execute up to 20 ordered UI actions (click, move, drag, scroll, key, type, wait) in one fast call, with optional final screenshot.',
+    inputSchema: {
+      type: 'object',
+      properties: {
+        steps: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 20,
+          items: { type: 'object' },
+        },
+        screenshotAfter: { type: 'boolean', default: true },
+        waitMs: { type: 'integer', minimum: 0, maximum: 5000, default: 300 },
+      },
+      required: ['steps'],
       additionalProperties: false,
     },
   },
@@ -297,10 +364,94 @@ async function execCuaAction(action, bridgePayload, cliArgs, timeoutMs = 10000) 
   return await runCua(cliArgs, timeoutMs);
 }
 
+async function captureFastScreenshot(fmt = 'jpeg', quality = 78, opts = {}) {
+  const inline = opts.inline !== false;
+  const saveToDisk = opts.saveToDisk === true;
+  const viaBridge = await captureViaElectronBridge(null, fmt, quality, 10000, {
+    inline,
+    saveToDisk,
+    width: opts.width || 1440,
+    height: opts.height || 960,
+  });
+  if (viaBridge && viaBridge.ok !== false) {
+    if (!cachedScreenInfo) {
+      const info = await execCuaAction('info', {}, ['info'], 3000);
+      if (info && info.ok !== false && info.logicalWidth) cachedScreenInfo = info;
+    }
+    const { base64, ...meta } = viaBridge;
+    const merged = {
+      ...meta,
+      ...(cachedScreenInfo
+        ? {
+            logicalWidth: cachedScreenInfo.logicalWidth,
+            logicalHeight: cachedScreenInfo.logicalHeight,
+            physicalWidth: cachedScreenInfo.physicalWidth,
+            physicalHeight: cachedScreenInfo.physicalHeight,
+            virtualPixelRatio: cachedScreenInfo.virtualPixelRatio,
+          }
+        : {}),
+    };
+    const actualFmt = merged.format === 'png' ? 'png' : 'jpeg';
+    const content = [{ type: 'text', text: JSON.stringify(merged) }];
+    if (base64) {
+      content.push({
+        type: 'image',
+        mimeType: actualFmt === 'png' ? 'image/png' : 'image/jpeg',
+        data: base64,
+      });
+    } else if (merged.path && fs.existsSync(merged.path)) {
+      content.push({
+        type: 'image',
+        mimeType: actualFmt === 'png' ? 'image/png' : 'image/jpeg',
+        data: fs.readFileSync(merged.path).toString('base64'),
+      });
+    }
+    return { content, isError: false };
+  }
+
+  // Fallback to standalone ark-cua.bin only when bridge is unavailable
+  const dir = getCapturesDir();
+  fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+  const ts = new Date().toISOString().replace(/[:.]/g, '-');
+  const filePath = path.join(dir, `cua-${ts}.${fmt === 'png' ? 'png' : 'jpg'}`);
+  const res = await runCua(['screenshot', filePath, fmt, String(quality)], 15000);
+  if (res.ok === false) {
+    return {
+      content: [{ type: 'text', text: JSON.stringify({ ok: false, error: res.error, code: res.code, bridgeError: viaBridge.error }) }],
+      isError: true,
+    };
+  }
+  const actualFmt = res.format === 'png' ? 'png' : fmt === 'png' ? 'png' : 'jpeg';
+  const content = [{ type: 'text', text: JSON.stringify(res) }];
+  if (fs.existsSync(filePath)) {
+    content.push({
+      type: 'image',
+      mimeType: actualFmt === 'png' ? 'image/png' : 'image/jpeg',
+      data: fs.readFileSync(filePath).toString('base64'),
+    });
+  }
+  return { content, isError: false };
+}
+
+async function maybeAttachScreenshot(res, args) {
+  const isError = res.ok === false;
+  if (isError || args.screenshotAfter !== true) {
+    return { content: [{ type: 'text', text: JSON.stringify(res) }], isError };
+  }
+  const waitMs = Number.isInteger(args.waitMs) ? Math.min(5000, Math.max(0, args.waitMs)) : 300;
+  if (waitMs > 0) await new Promise((r) => setTimeout(r, waitMs));
+  const shot = await captureFastScreenshot('jpeg', 76, { inline: true, saveToDisk: false });
+  return {
+    content: [{ type: 'text', text: JSON.stringify(res) }, ...shot.content.filter((c) => c.type === 'image')],
+    isError: false,
+  };
+}
+
 async function callTool(name, args = {}) {
   switch (name) {
     case 'computer_screen_info': {
       const res = await execCuaAction('info', {}, ['info'], 5000);
+      if (res && res.ok !== false && res.logicalWidth) cachedScreenInfo = res;
       return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
     }
     case 'computer_request_auth': {
@@ -315,53 +466,8 @@ async function callTool(name, args = {}) {
     }
     case 'computer_screenshot': {
       const fmt = args.format === 'png' ? 'png' : 'jpeg';
-      const quality = Number.isInteger(args.quality) ? args.quality : 85;
-      const dir = getCapturesDir();
-      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
-      const ts = new Date().toISOString().replace(/[:.]/g, '-');
-      let filePath = path.join(dir, `cua-${ts}.${fmt === 'png' ? 'png' : 'jpg'}`);
-      let res = await runCua(['screenshot', filePath, fmt, String(quality)], 15000);
-      if (res.ok === false) {
-        const fb = await captureViaElectronBridge(filePath, fmt, quality, 15000);
-        if (fb.ok !== false) {
-          if (fb.path) filePath = fb.path;
-          let info = null;
-          try {
-            info = await runCua(['info'], 5000);
-          } catch {
-            info = null;
-          }
-          res = {
-            ...fb,
-            ...(info && info.ok !== false
-              ? {
-                  logicalWidth: info.logicalWidth,
-                  logicalHeight: info.logicalHeight,
-                  physicalWidth: info.physicalWidth,
-                  physicalHeight: info.physicalHeight,
-                  virtualPixelRatio: info.virtualPixelRatio,
-                }
-              : {}),
-            fallbackFrom: res.error || 'ark-cua screenshot failed',
-          };
-        } else {
-          return {
-            content: [{ type: 'text', text: JSON.stringify({ ok: false, error: res.error, code: res.code, bridgeError: fb.error }) }],
-            isError: true,
-          };
-        }
-      }
-      const actualFmt = res.format === 'png' ? 'png' : fmt === 'png' ? 'png' : 'jpeg';
-      const content = [{ type: 'text', text: JSON.stringify(res) }];
-      if (fs.existsSync(filePath)) {
-        const imgBuf = fs.readFileSync(filePath);
-        content.push({
-          type: 'image',
-          mimeType: actualFmt === 'png' ? 'image/png' : 'image/jpeg',
-          data: imgBuf.toString('base64'),
-        });
-      }
-      return { content, isError: false };
+      const quality = Number.isInteger(args.quality) ? args.quality : 78;
+      return await captureFastScreenshot(fmt, quality, { inline: true, saveToDisk: false });
     }
     case 'computer_click': {
       const c = await resolveCoords(args.x, args.y, args.coordSpace);
@@ -370,14 +476,14 @@ async function callTool(name, args = {}) {
       const cmdArgs = ['click', String(c.x), String(c.y), btn, String(count)];
       if (c.physical) cmdArgs.push('--physical');
       const res = await execCuaAction('click', { x: c.x, y: c.y, button: btn, count, physical: c.physical }, cmdArgs, 10000);
-      return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
+      return await maybeAttachScreenshot(res, args);
     }
     case 'computer_move': {
       const c = await resolveCoords(args.x, args.y, args.coordSpace);
       const cmdArgs = ['move', String(c.x), String(c.y)];
       if (c.physical) cmdArgs.push('--physical');
       const res = await execCuaAction('move', { x: c.x, y: c.y, physical: c.physical }, cmdArgs, 5000);
-      return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
+      return await maybeAttachScreenshot(res, args);
     }
     case 'computer_drag': {
       const p1 = await resolveCoords(args.x1, args.y1, args.coordSpace);
@@ -392,7 +498,7 @@ async function callTool(name, args = {}) {
         cmdArgs,
         Math.max(10000, dur + 5000),
       );
-      return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
+      return await maybeAttachScreenshot(res, args);
     }
     case 'computer_scroll': {
       const c = await resolveCoords(args.x, args.y, args.coordSpace);
@@ -400,17 +506,42 @@ async function callTool(name, args = {}) {
       const cmdArgs = ['scroll', String(c.x), String(c.y), String(args.delta), axis];
       if (c.physical) cmdArgs.push('--physical');
       const res = await execCuaAction('scroll', { x: c.x, y: c.y, delta: args.delta, axis, physical: c.physical }, cmdArgs, 5000);
-      return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
+      return await maybeAttachScreenshot(res, args);
     }
     case 'computer_key': {
       const combo = String(args.combo || '');
       const res = await execCuaAction('key', { combo }, ['key', combo], 5000);
-      return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
+      return await maybeAttachScreenshot(res, args);
     }
     case 'computer_type': {
       const text = String(args.text || '');
       const res = await execCuaAction('type', { text }, ['type', text], 20000);
-      return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
+      return await maybeAttachScreenshot(res, args);
+    }
+    case 'computer_batch': {
+      const steps = Array.isArray(args.steps) ? args.steps.slice(0, 20) : [];
+      const results = [];
+      for (const step of steps) {
+        const act = String(step?.action || '');
+        if (act === 'wait') {
+          const ms = Math.min(5000, Math.max(0, Number(step.ms) || 200));
+          if (ms > 0) await new Promise((r) => setTimeout(r, ms));
+          results.push({ ok: true, action: 'wait', ms });
+          continue;
+        }
+        const toolName = act.startsWith('computer_') ? act : `computer_${act}`;
+        const stepOut = await callTool(toolName, { ...step, screenshotAfter: false });
+        let parsed = {};
+        try { parsed = JSON.parse(stepOut.content[0].text); } catch { parsed = { ok: !stepOut.isError }; }
+        results.push(parsed);
+        if (stepOut.isError) {
+          return { content: [{ type: 'text', text: JSON.stringify({ ok: false, stoppedAt: results.length - 1, results }) }], isError: true };
+        }
+      }
+      return await maybeAttachScreenshot({ ok: true, action: 'batch', count: results.length, results }, {
+        screenshotAfter: args.screenshotAfter !== false,
+        waitMs: args.waitMs,
+      });
     }
     default:
       throw new Error(`Unknown tool: ${name}`);

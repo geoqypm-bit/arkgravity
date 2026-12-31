@@ -4,6 +4,10 @@
 
 ## 本版更新内容
 
+- **CUA 极速低延迟重构 + 批处理工具 `computer_batch`（`2043012`）**：
+  - 缩短原生 `ark-cua-napi.c` 按键/点击/滚轮间隔（点击 `24ms`、组合键 `30ms`），`ark-ohos-bridge.cjs` 启动后后台预热 `dlopen` 并缓存 `cuaAuthorized` 跳过重复鉴权 IPC，长文本（`≥4` 字符或中文）直接走剪贴板粘贴。
+  - `/capture` 新增 `inline: true` + `saveToDisk: false` 内存直出 base64（默认 `1440×960` / `q=78`），消除冗余落盘；`ark-cua-mcp.cjs` 启用 HTTP Keep-Alive 长连接池与元数据/屏幕尺寸缓存，截屏优先直连主进程回环桥。
+  - 所有操作工具新增 `screenshotAfter` + `waitMs` 自动附带回传图，并新增第 10 个工具 `computer_batch`（单次调用最多串联 20 步动作 + 结尾截屏，大幅减少交互轮次）。
 - **CUA `CLOCK_MONOTONIC` 时间戳修复、`EntryAbility` 注入前置鉴权与中文粘贴输入（`2043011`）**：
   - 修复 `native/ark-cua-napi.c` 与 `native/ark-cua.c` 中 `OH_Input_SetMouseEventActionTime` / `OH_Input_SetKeyEventActionTime` 传入 `-1` 导致鸿蒙 MMI 返回 `0` 却静默丢弃事件的问题，改为 `clock_gettime(CLOCK_MONOTONIC)` 微秒时间戳。
   - `ark-ohos-bridge.cjs` 的 `runCuaInProcess()` 在所有注入动作前校验 `injectionStatus === 'AUTHORIZED'`（未授权则在 `EntryAbility` 内自动发起 `request-auth` 并在失败时明确报错，不再静默假成功）。
@@ -38,7 +42,7 @@
   - `dist/ark-ohos-bridge.cjs`（10 个限权 `ark:*` IPC 通道）+ `session.defaultSession` 音视频/剪贴板/屏幕捕获放行（保留 File System Access 默认检查）。
   - 应用内 **「鸿蒙能力」** 中心整合：全盘/桌面/文档/下载/麦克风/摄像头/屏幕捕获/剪贴板实时探针、打开系统设置、重新授权项目文件夹、一键截屏并复制剪贴板（支持 `desktopCapturer` → `ark-cua` 自动降级）、长任务防休眠开关、DevBox MCP 与海泰浏览器 CDP 一键接入。
 - **鸿蒙 PC 全量 18 项权限默认开启**：覆盖全盘文件、桌面/文档/下载、持久化授权、剪贴板、截屏、辅助操作（`CONTROL_DEVICE`）、麦克风、摄像头、蓝牙、Wi-Fi 与后台保活；`resources.index` 严格对齐 RestoolV2 无尾随 NUL 格式。
-- **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043011`（可平滑覆盖 `2043003`–`2043010`）。
+- **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043012`（可平滑覆盖 `2043003`–`2043011`）。
 
 ## 启用本机电脑控制（CUA）
 

@@ -527,14 +527,14 @@ static napi_value js_click(napi_env env, napi_callback_info info) {
 
     int32_t rc = send_mouse(ARK_MOUSE_ACTION_MOVE, ARK_MOUSE_BUTTON_NONE, x, y, -1, 0.0);
     if (rc != 0) return make_err(env, "Click pre-move injection failed", rc);
-    msleep(25);
+    msleep(8);
     for (int32_t i = 0; i < count; i++) {
         rc = send_mouse(ARK_MOUSE_ACTION_BUTTON_DOWN, button, x, y, -1, 0.0);
         if (rc != 0) return make_err(env, "Mouse button down injection failed", rc);
-        msleep(35);
+        msleep(16);
         rc = send_mouse(ARK_MOUSE_ACTION_BUTTON_UP, button, x, y, -1, 0.0);
         if (rc != 0) return make_err(env, "Mouse button up injection failed", rc);
-        if (i + 1 < count) msleep(60);
+        if (i + 1 < count) msleep(35);
     }
     char buf[200];
     snprintf(buf, sizeof(buf),
@@ -625,7 +625,7 @@ static napi_value js_scroll(napi_env env, napi_callback_info info) {
     int32_t y = to_logical(ry, is_phys);
     int32_t rc = send_mouse(ARK_MOUSE_ACTION_MOVE, ARK_MOUSE_BUTTON_NONE, x, y, -1, 0.0);
     if (rc != 0) return make_err(env, "Scroll pre-move failed", rc);
-    msleep(15);
+    msleep(6);
     rc = send_mouse(ARK_MOUSE_ACTION_AXIS_BEGIN, ARK_MOUSE_BUTTON_NONE, x, y, axis, 0.0);
     if (rc != 0) return make_err(env, "Scroll axis begin failed", rc);
     rc = send_mouse(ARK_MOUSE_ACTION_AXIS_UPDATE, ARK_MOUSE_BUTTON_NONE, x, y, axis, delta);
@@ -633,7 +633,7 @@ static napi_value js_scroll(napi_env env, napi_callback_info info) {
         send_mouse(ARK_MOUSE_ACTION_AXIS_END, ARK_MOUSE_BUTTON_NONE, x, y, axis, 0.0);
         return make_err(env, "Scroll axis update failed", rc);
     }
-    msleep(15);
+    msleep(8);
     send_mouse(ARK_MOUSE_ACTION_AXIS_END, ARK_MOUSE_BUTTON_NONE, x, y, axis, 0.0);
     char buf[200];
     snprintf(buf, sizeof(buf),
@@ -676,12 +676,12 @@ static napi_value js_key(napi_env env, napi_callback_info info) {
             for (int j = i - 1; j >= 0; j--) send_key(ARK_KEY_ACTION_UP, codes[j]);
             return make_err(env, "Key down injection failed", rc);
         }
-        msleep(20);
+        msleep(8);
     }
-    msleep(25);
+    msleep(14);
     for (int i = ncodes - 1; i >= 0; i--) {
         send_key(ARK_KEY_ACTION_UP, codes[i]);
-        msleep(15);
+        msleep(8);
     }
     char buf[320];
     snprintf(buf, sizeof(buf), "{\"ok\":true,\"via\":\"napi\",\"action\":\"key\",\"keys\":%d}", ncodes);
@@ -707,20 +707,20 @@ static napi_value js_type(napi_env env, napi_callback_info info) {
         if (kc < 0) { skipped++; continue; }
         if (need_shift) {
             if (send_key(ARK_KEY_ACTION_DOWN, 2047) != 0) return make_err(env, "Shift down failed", -1);
-            msleep(12);
+            msleep(6);
         }
         int32_t rc = send_key(ARK_KEY_ACTION_DOWN, kc);
         if (rc != 0) {
             if (need_shift) send_key(ARK_KEY_ACTION_UP, 2047);
             return make_err(env, "Key down failed during type", rc);
         }
-        msleep(15);
+        msleep(6);
         send_key(ARK_KEY_ACTION_UP, kc);
         if (need_shift) {
-            msleep(12);
+            msleep(6);
             send_key(ARK_KEY_ACTION_UP, 2047);
         }
-        msleep(18);
+        msleep(8);
         typed++;
     }
     char buf[160];

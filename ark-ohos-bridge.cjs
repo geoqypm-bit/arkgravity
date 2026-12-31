@@ -224,12 +224,16 @@ async function runCuaInProcess(addon, action, params = {}, extraDeps = {}) {
   const isInjectAction =
     action === 'move' || action === 'click' || action === 'drag' ||
     action === 'scroll' || action === 'key' || action === 'type';
+  const authState = extraDeps.authState || null;
   try {
-    if (isInjectAction) {
+    if (isInjectAction && !(authState && authState.authorized === true)) {
       const curAuth = parseNapiJson(addon.info());
-      if (curAuth.injectionStatus !== 'AUTHORIZED') {
+      if (curAuth.injectionStatus === 'AUTHORIZED') {
+        if (authState) authState.authorized = true;
+      } else {
         const authRes = await runCuaInProcess(addon, 'request-auth', { timeoutMs: 15000 }, extraDeps);
         if (authRes.status !== 'AUTHORIZED') {
+          if (authState) authState.authorized = false;
           return {
             ok: false,
             via: 'napi',
@@ -238,6 +242,7 @@ async function runCuaInProcess(addon, action, params = {}, extraDeps = {}) {
             error: 'OH_Input_RequestInjection did not reach AUTHORIZED',
           };
         }
+        if (authState) authState.authorized = true;
       }
     }
     switch (action) {
@@ -316,10 +321,13 @@ async function runCuaInProcess(addon, action, params = {}, extraDeps = {}) {
         return parseNapiJson(addon.key(String(params.combo || '')));
       case 'type': {
         const text = String(params.text || '');
-        if (/[^\x00-\x7F]/.test(text) && typeof extraDeps.clipboard?.writeText === 'function') {
+        if ((/[^\x00-\x7F]/.test(text) || text.length >= 4) && typeof extraDeps.clipboard?.writeText === 'function') {
           extraDeps.clipboard.writeText(text);
           const pasteRes = parseNapiJson(addon.key('ctrl+v'));
-          if (pasteRes.ok === false) return pasteRes;
+          if (pasteRes.ok === false) {
+            if (authState) authState.authorized = false;
+            return pasteRes;
+          }
           return { ok: true, via: 'napi-clipboard', action: 'type', typed: text.length, skipped: 0 };
         }
         return parseNapiJson(addon.type(text));
@@ -489,12 +497,27 @@ function install(deps = {}, options = {}) {
   const cuaMcpPath = options.cuaMcpPath || BUNDLED_CUA_MCP;
   const toolsList = options.toolsList || BUNDLED_TOOLS;
   let cachedCuaNapi = options.cuaNapiAddon !== undefined ? options.cuaNapiAddon : undefined;
+  const cuaAuthState = { authorized: false };
   const getCuaNapi = () => {
     if (cachedCuaNapi === undefined) {
       cachedCuaNapi = loadCuaNapi(cuaNapiPath);
     }
     return cachedCuaNapi;
   };
+  if (options.prewarm !== false) {
+    const warmTimer = setTimeout(() => {
+      try {
+        const addon = getCuaNapi();
+        if (addon && typeof addon.info === 'function') {
+          const st = parseNapiJson(addon.info());
+          if (st.injectionStatus === 'AUTHORIZED') cuaAuthState.authorized = true;
+        }
+      } catch {
+        // Non-fatal prewarm
+      }
+    }, 1500);
+    if (typeof warmTimer.unref === 'function') warmTimer.unref();
+  }
   const reauthorizeFn =
     options.reauthorizeFn ||
     ((win) => require('./pc-projects.cjs').reauthorize(win));
@@ -605,19 +628,31 @@ function install(deps = {}, options = {}) {
             sendJson(503, { ok: false, missing: true, error: 'ark_cua_napi.node unavailable in EntryAbility' });
             return;
           }
-          const result = await runCuaInProcess(addon, reqBody.action, reqBody, { clipboard });
+          const result = await runCuaInProcess(addon, reqBody.action, reqBody, {
+            clipboard,
+            authState: cuaAuthState,
+          });
+          if (result.ok === false && (result.code === 201 || result.status === 'UNAUTHORIZED')) {
+            cuaAuthState.authorized = false;
+          }
           sendJson(result.ok === false ? 500 : 200, result);
           return;
         }
         const wantJpeg = String(reqBody.format || 'jpeg').toLowerCase() === 'jpeg';
+        const wantInline = reqBody.inline === true;
+        const saveToDisk = !(wantInline && reqBody.saveToDisk === false);
+        const rawW = Number(reqBody.width);
+        const rawH = Number(reqBody.height);
+        const capW = Number.isFinite(rawW) ? Math.min(2880, Math.max(640, Math.round(rawW))) : 1440;
+        const capH = Number.isFinite(rawH) ? Math.min(1920, Math.max(400, Math.round(rawH))) : 960;
         const rawQuality = Number(reqBody.quality);
         const quality = Number.isFinite(rawQuality)
           ? Math.min(100, Math.max(40, Math.round(rawQuality)))
-          : 85;
+          : 78;
         try {
           const sources = await desktopCapturer.getSources({
             types: ['screen'],
-            thumbnailSize: { width: 1920, height: 1280 },
+            thumbnailSize: { width: capW, height: capH },
           });
           if (!Array.isArray(sources) || sources.length === 0 || !sources[0]?.thumbnail) {
             sendJson(500, { ok: false, error: 'No screen source available from desktopCapturer' });
@@ -637,19 +672,26 @@ function install(deps = {}, options = {}) {
             sendJson(500, { ok: false, error: 'Captured image buffer is empty' });
             return;
           }
-          const ext = actualFmt === 'png' ? 'png' : 'jpg';
-          const filePath = resolveSafeCapturePath(reqBody.outputPath, ext);
-          fs.writeFileSync(filePath, imgBuf, { mode: 0o600 });
+          let filePath = null;
+          if (saveToDisk) {
+            const ext = actualFmt === 'png' ? 'png' : 'jpg';
+            filePath = resolveSafeCapturePath(reqBody.outputPath, ext);
+            fs.writeFileSync(filePath, imgBuf, { mode: 0o600 });
+          }
           const size = typeof thumb.getSize === 'function' ? thumb.getSize() : { width: 0, height: 0 };
-          sendJson(200, {
+          const payload = {
             ok: true,
-            path: filePath,
+            ...(filePath ? { path: filePath } : {}),
             format: actualFmt,
             width: size.width || 0,
             height: size.height || 0,
             bytes: imgBuf.length,
             via: 'desktopCapturer',
-          });
+          };
+          if (wantInline) {
+            payload.base64 = imgBuf.toString('base64');
+          }
+          sendJson(200, payload);
         } catch (err) {
           sendJson(500, { ok: false, error: err?.message || String(err) });
         }
