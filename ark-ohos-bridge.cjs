@@ -13,6 +13,7 @@ const HAITAI_CDP_VERSION_URL = `${HAITAI_CDP_URL}/json/version`;
 const BUNDLED_BIN_DIR = '/data/storage/el1/bundle/libs/arm64';
 const BUNDLED_NODE = `${BUNDLED_BIN_DIR}/node.bin`;
 const BUNDLED_CUA_BIN = `${BUNDLED_BIN_DIR}/ark-cua.bin`;
+const BUNDLED_CUA_NAPI = `${BUNDLED_BIN_DIR}/ark_cua_napi.node`;
 const BUNDLED_CUA_MCP =
   '/data/storage/el1/bundle/electron/resources/resfile/resources/app/dist/ark-cua-mcp.cjs';
 const BUNDLED_CHROME_DEVTOOLS_MCP =
@@ -35,6 +36,7 @@ const BUNDLED_TOOLS = Object.freeze([
   ['bash', `${BUNDLED_BIN_DIR}/bash.bin`],
   ['chrome-devtools-mcp', BUNDLED_CHROME_DEVTOOLS_MCP],
   ['ark-cua', BUNDLED_CUA_BIN],
+  ['ark-cua-napi', BUNDLED_CUA_NAPI],
   ['ark-cua-mcp', BUNDLED_CUA_MCP],
 ]);
 
@@ -195,6 +197,115 @@ function runCuaJson(cuaBin, args, timeoutMs = 1500) {
   });
 }
 
+function loadCuaNapi(napiPath) {
+  try {
+    if (!napiPath || !fs.existsSync(napiPath)) return null;
+    const mod = require(napiPath);
+    if (mod && typeof mod.info === 'function' && typeof mod.click === 'function') {
+      return mod;
+    }
+  } catch {
+    // Fallback to ark-cua.bin subprocess
+  }
+  return null;
+}
+
+function parseNapiJson(raw) {
+  try {
+    const parsed = JSON.parse(String(raw || ''));
+    return parsed && typeof parsed === 'object' ? parsed : { ok: false, error: 'Invalid N-API JSON' };
+  } catch (err) {
+    return { ok: false, error: err?.message || String(err) };
+  }
+}
+
+async function runCuaInProcess(addon, action, params = {}) {
+  if (!addon) return { ok: false, missing: true, error: 'ark_cua_napi.node not loaded' };
+  try {
+    switch (action) {
+      case 'info':
+        return parseNapiJson(addon.info());
+      case 'request-auth': {
+        const timeoutMs = Math.min(60000, Math.max(500, Number(params.timeoutMs) || 15000));
+        const cur = parseNapiJson(addon.info());
+        if (cur.ok !== false && cur.injectionStatus === 'AUTHORIZED') {
+          return { ok: true, via: 'napi', status: 'AUTHORIZED', code: 2 };
+        }
+        const started = parseNapiJson(addon.requestAuthStart());
+        if (started.ok === false) return started;
+        if (started.status === 'AUTHORIZED') {
+          return { ok: true, via: 'napi', status: 'AUTHORIZED', code: 2 };
+        }
+        const deadline = Date.now() + timeoutMs;
+        while (Date.now() < deadline) {
+          await new Promise((r) => setTimeout(r, 150));
+          const st = parseNapiJson(addon.info());
+          if (st.injectionStatus === 'AUTHORIZED') {
+            return { ok: true, via: 'napi', status: 'AUTHORIZED', code: 2 };
+          }
+          if (st.callbackFired && st.injectionStatus && st.injectionStatus !== 'AUTHORIZING') {
+            return {
+              ok: st.injectionStatus === 'AUTHORIZED',
+              via: 'napi',
+              status: st.injectionStatus,
+              code: st.injectionCode,
+            };
+          }
+        }
+        const last = parseNapiJson(addon.info());
+        return {
+          ok: last.injectionStatus === 'AUTHORIZED',
+          via: 'napi',
+          status: last.injectionStatus || 'TIMEOUT',
+          code: last.injectionCode ?? 1,
+        };
+      }
+      case 'move':
+        return parseNapiJson(addon.move(Number(params.x), Number(params.y), Boolean(params.physical)));
+      case 'click':
+        return parseNapiJson(
+          addon.click(
+            Number(params.x),
+            Number(params.y),
+            String(params.button || 'left'),
+            Number(params.count) || 1,
+            Boolean(params.physical),
+          ),
+        );
+      case 'drag':
+        return parseNapiJson(
+          addon.drag(
+            Number(params.x1),
+            Number(params.y1),
+            Number(params.x2),
+            Number(params.y2),
+            Number(params.steps) || 12,
+            Number(params.durationMs) || 240,
+            Boolean(params.physical),
+          ),
+        );
+      case 'scroll':
+        return parseNapiJson(
+          addon.scroll(
+            Number(params.x),
+            Number(params.y),
+            Number(params.delta) || 0,
+            String(params.axis || 'vertical'),
+            Boolean(params.physical),
+          ),
+        );
+      case 'key':
+        return parseNapiJson(addon.key(String(params.combo || '')));
+      case 'type':
+        return parseNapiJson(addon.type(String(params.text || '')));
+      default:
+        return { ok: false, error: `Unknown CUA action: ${String(action)}` };
+    }
+  } catch (err) {
+    return { ok: false, via: 'napi', error: err?.message || String(err) };
+  }
+}
+
 function getConfiguredPresets(configPath) {
   const doc = readMcpConfig(configPath);
   const servers = doc && typeof doc.mcpServers === 'object' && !Array.isArray(doc.mcpServers)
@@ -348,8 +459,16 @@ function install(deps = {}, options = {}) {
   const devboxUrl = options.devboxUrl || DEVBOX_MCP_URL;
   const haitaiVersionUrl = options.haitaiVersionUrl || HAITAI_CDP_VERSION_URL;
   const cuaBinPath = options.cuaBinPath || BUNDLED_CUA_BIN;
+  const cuaNapiPath = options.cuaNapiPath || BUNDLED_CUA_NAPI;
   const cuaMcpPath = options.cuaMcpPath || BUNDLED_CUA_MCP;
   const toolsList = options.toolsList || BUNDLED_TOOLS;
+  let cachedCuaNapi = options.cuaNapiAddon !== undefined ? options.cuaNapiAddon : undefined;
+  const getCuaNapi = () => {
+    if (cachedCuaNapi === undefined) {
+      cachedCuaNapi = loadCuaNapi(cuaNapiPath);
+    }
+    return cachedCuaNapi;
+  };
   const reauthorizeFn =
     options.reauthorizeFn ||
     ((win) => require('./pc-projects.cjs').reauthorize(win));
@@ -415,7 +534,7 @@ function install(deps = {}, options = {}) {
     return path.join(realBase, `cua-${ts}.${ext}`);
   };
 
-  if (typeof desktopCapturer?.getSources === 'function') {
+  if (typeof desktopCapturer?.getSources === 'function' || fs.existsSync(cuaNapiPath) || getCuaNapi()) {
     const server = http.createServer((req, res) => {
       const sendJson = (statusCode, payload) => {
         const body = JSON.stringify(payload);
@@ -426,7 +545,7 @@ function install(deps = {}, options = {}) {
         res.end(body);
       };
 
-      if (req.method !== 'POST' || req.url !== '/capture') {
+      if (req.method !== 'POST' || (req.url !== '/capture' && req.url !== '/cua')) {
         sendJson(404, { ok: false, error: 'Not found' });
         return;
       }
@@ -453,6 +572,16 @@ function install(deps = {}, options = {}) {
             sendJson(400, { ok: false, error: 'Invalid JSON body' });
             return;
           }
+        }
+        if (req.url === '/cua') {
+          const addon = getCuaNapi();
+          if (!addon) {
+            sendJson(503, { ok: false, missing: true, error: 'ark_cua_napi.node unavailable in EntryAbility' });
+            return;
+          }
+          const result = await runCuaInProcess(addon, reqBody.action, reqBody);
+          sendJson(result.ok === false ? 500 : 200, result);
+          return;
         }
         const wantJpeg = String(reqBody.format || 'jpeg').toLowerCase() === 'jpeg';
         const rawQuality = Number(reqBody.quality);
@@ -599,8 +728,12 @@ function install(deps = {}, options = {}) {
 
     const configured = getConfiguredPresets(configPath);
     const cuaBinExists = fs.existsSync(cuaBinPath);
+    const cuaNapiAddon = getCuaNapi();
+    const cuaNapiExists = Boolean(cuaNapiAddon) || fs.existsSync(cuaNapiPath);
     const cuaMcpExists = fs.existsSync(cuaMcpPath);
-    const cuaInfo = cuaBinExists ? await runCuaJson(cuaBinPath, ['info'], 1500) : null;
+    const cuaInfo = cuaNapiAddon
+      ? await runCuaInProcess(cuaNapiAddon, 'info')
+      : (cuaBinExists ? await runCuaJson(cuaBinPath, ['info'], 1500) : null);
     const tools = toolsList.map(([name, binPath]) => ({
       name,
       path: binPath,
@@ -625,11 +758,12 @@ function install(deps = {}, options = {}) {
         blockerId: keepAwakeBlockerId,
       },
       cua: {
-        available: cuaBinExists && cuaMcpExists,
+        available: (cuaNapiExists || cuaBinExists) && cuaMcpExists,
         binaryPresent: cuaBinExists,
+        napiPresent: cuaNapiExists,
         mcpPresent: cuaMcpExists,
         configured: configured.arkCua,
-        injectionStatus: cuaInfo?.injectionStatus || (cuaBinExists ? 'UNKNOWN' : 'UNCOMPILED'),
+        injectionStatus: cuaInfo?.injectionStatus || ((cuaNapiExists || cuaBinExists) ? 'UNKNOWN' : 'UNCOMPILED'),
         logicalWidth: cuaInfo?.logicalWidth || 0,
         logicalHeight: cuaInfo?.logicalHeight || 0,
         physicalWidth: cuaInfo?.physicalWidth || 0,
@@ -720,11 +854,15 @@ function install(deps = {}, options = {}) {
   });
 
   handle('ark:request-cua-auth', async () => {
+    const addon = getCuaNapi();
+    if (addon) {
+      return await runCuaInProcess(addon, 'request-auth', { timeoutMs: 15000 });
+    }
     if (!fs.existsSync(cuaBinPath)) {
       return {
         ok: false,
         status: 'UNCOMPILED',
-        error: '未检测到 ark-cua.bin 原生执行器，请先在 HiShell 运行 bash build_cua.sh 编译并重新打包。',
+        error: '未检测到 ark_cua_napi.node / ark-cua.bin 原生执行器，请先在 HiShell 运行 bash build_cua.sh 编译并重新打包。',
       };
     }
     return await runCuaJson(cuaBinPath, ['request-auth', '15000'], 20000);
@@ -877,6 +1015,8 @@ module.exports = {
   DEVBOX_MCP_URL,
   HAITAI_CDP_URL,
   BUNDLED_CUA_BIN,
+  BUNDLED_CUA_NAPI,
   BUNDLED_CUA_MCP,
   BUNDLED_CHROME_DEVTOOLS_MCP,
+  runCuaInProcess,
 };

@@ -4,6 +4,10 @@
 
 ## 本版更新内容
 
+- **进程内 N-API 原生 CUA 插件彻底打通 `CONTROL_DEVICE`（`2043010`）**：
+  - 根因定位：独立子进程 `ark-cua.bin` 不持有主应用 `EntryAbility` UI 访问令牌，导致即便系统设置已开启「截屏」与「辅助操作」，仍返回 `code: 201` 且 `request-auth` 停在 `AUTHORIZING`。
+  - 新增零头文件 Node N-API 插件 `native/ark-cua-napi.c` → `libs/arm64-v8a/ark_cua_napi.node`（4096 字节对齐，直接加载进 Electron 主进程继承 `EntryAbility` 令牌，非阻塞 `requestAuthStart()` + 异步轮询避免阻塞 UI / 避免 MMI 回调线程崩溃）。
+  - `ark-ohos-bridge.cjs` 新增 Bearer Token 鉴权的 `POST /cua` 回环接口；`ark-cua-mcp.cjs` 全量优先走进程内 `POST /cua`（遇到 `code: 201` 自动触发一次授权并重试）。
 - **2043009 精细打磨：零扭曲 3D 液态枕面开屏、双页深空轨道背景直显与 CUA 自动鉴权**：
   - 开屏 `morphProg` 改用 **零扭曲 3D 液态枕面塑形**（去掉 `-45°` 旋转交叉，消除蛛腿/左脚凹口），解析法线打光 + 柔和 `+Z` 浮雕与 `pitch`/`yaw`/`roll` 微倾，起止帧严格对齐原版 Gemini 四角星与 Antigravity A 标。
   - 修复 `.agy-sheet` 覆盖层遮住 `.agy-shell` 的问题，将 **AGY 深空轨道背景**（钴蓝极光 + 青色反重力微光 + `26px` 精密微点阵）直接施加到 `.agy-shell` 与 `.agy-sheet`，首页叠加双层同心轨道环与毛玻璃统计卡片，严格保留 `[data-has-browser-hole="true"]` 透空。
@@ -30,7 +34,7 @@
   - `dist/ark-ohos-bridge.cjs`（10 个限权 `ark:*` IPC 通道）+ `session.defaultSession` 音视频/剪贴板/屏幕捕获放行（保留 File System Access 默认检查）。
   - 应用内 **「鸿蒙能力」** 中心整合：全盘/桌面/文档/下载/麦克风/摄像头/屏幕捕获/剪贴板实时探针、打开系统设置、重新授权项目文件夹、一键截屏并复制剪贴板（支持 `desktopCapturer` → `ark-cua` 自动降级）、长任务防休眠开关、DevBox MCP 与海泰浏览器 CDP 一键接入。
 - **鸿蒙 PC 全量 18 项权限默认开启**：覆盖全盘文件、桌面/文档/下载、持久化授权、剪贴板、截屏、辅助操作（`CONTROL_DEVICE`）、麦克风、摄像头、蓝牙、Wi-Fi 与后台保活；`resources.index` 严格对齐 RestoolV2 无尾随 NUL 格式。
-- **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043009`（可平滑覆盖 `2043003`–`2043008`）。
+- **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043010`（可平滑覆盖 `2043003`–`2043009`）。
 
 ## 启用本机电脑控制（CUA）
 

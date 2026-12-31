@@ -29,6 +29,8 @@ const ARK_CUA_MCP_ENTRY = 'resources/resfile/resources/app/dist/ark-cua-mcp.cjs'
 const ARK_CUA_MCP_SRC = path.join(WORK_DIR, 'ark-cua-mcp.cjs');
 const ARK_CUA_BIN_ENTRY = 'libs/arm64-v8a/ark-cua.bin';
 const DEFAULT_CUA_BIN_SRC = path.join(WORK_DIR, 'native', 'ark-cua.bin');
+const ARK_CUA_NAPI_ENTRY = 'libs/arm64-v8a/ark_cua_napi.node';
+const DEFAULT_CUA_NAPI_SRC = path.join(WORK_DIR, 'native', 'ark_cua_napi.node');
 const PC_MAIN_ENTRY = 'resources/resfile/resources/app/dist/pc-main.cjs';
 const PC_PROJECTS_ENTRY = 'resources/resfile/resources/app/dist/pc-projects.cjs';
 const ABC_ENTRY = 'ets/modules.abc';
@@ -694,11 +696,12 @@ function main() {
   let fullPerms = true;
   let extractArgs = null;
   let versionName = '2.43.1';
-  let versionCode = 2043009;
+  let versionCode = 2043010;
   let bundleName = DEFAULT_BUNDLE_NAME;
   let replaceLsPath = null;
   let replaceHubPath = null;
   let cuaBinPath = DEFAULT_CUA_BIN_SRC;
+  let cuaNapiPath = DEFAULT_CUA_NAPI_SRC;
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -726,6 +729,8 @@ function main() {
       replaceHubPath = path.resolve(args[++i]);
     } else if (arg === '--cua-bin' && args[i + 1]) {
       cuaBinPath = path.resolve(args[++i]);
+    } else if (arg === '--cua-napi' && args[i + 1]) {
+      cuaNapiPath = path.resolve(args[++i]);
     } else if (arg === '--extra-perms') {
       fullPerms = true;
     } else if (arg === '--minimal-perms') {
@@ -1009,6 +1014,15 @@ function main() {
       console.log(`Note: ${cuaBinPath} not found; packaging ark-cua-mcp.cjs without compiled native executor.`);
     }
 
+    let patchedArkCuaNapi = null;
+    if (fs.existsSync(cuaNapiPath)) {
+      const napiBuf = fs.readFileSync(cuaNapiPath);
+      patchedArkCuaNapi = { buf: napiBuf, crc: crc32(napiBuf), externalAttr: 0x81ed0000, align: SO_ALIGN };
+      console.log(`Will bundle in-process N-API addon ${ARK_CUA_NAPI_ENTRY} (${napiBuf.length} bytes, align=${SO_ALIGN})`);
+    } else {
+      console.log(`Note: ${cuaNapiPath} not found; packaging without in-process N-API addon.`);
+    }
+
     const patchedPcMain = patchExactText(readEntryBuf(PC_MAIN_ENTRY), PC_MAIN_ENTRY, [
       ["'关于 Antigravity'", "'关于 ArkGravity'", 1],
     ]);
@@ -1074,6 +1088,7 @@ function main() {
     replacements.set(ARK_BRIDGE_ENTRY, patchedArkBridge);
     replacements.set(ARK_CUA_MCP_ENTRY, patchedArkCuaMcp);
     if (patchedArkCuaBin) replacements.set(ARK_CUA_BIN_ENTRY, patchedArkCuaBin);
+    if (patchedArkCuaNapi) replacements.set(ARK_CUA_NAPI_ENTRY, patchedArkCuaNapi);
     replacements.set(PC_MAIN_ENTRY, { buf: patchedPcMain.buf, crc: patchedPcMain.crc });
     replacements.set(PC_PROJECTS_ENTRY, { buf: patchedPcProjects.buf, crc: patchedPcProjects.crc });
     if (patchedPackInfo) replacements.set(PACK_INFO_ENTRY, patchedPackInfo);
@@ -1160,6 +1175,14 @@ function main() {
       if (existingEntryNames.has(name)) continue;
       const nameBuf = Buffer.from(name, 'utf8');
       const lfhOffset = offset;
+      const needAlign = item.align || (name.endsWith('.so') || name.endsWith('.node') ? SO_ALIGN : 0);
+      let extraBuf = Buffer.alloc(0);
+      if (needAlign > 0) {
+        const dataOffset = lfhOffset + 30 + nameBuf.length;
+        const pad = (needAlign - (dataOffset % needAlign)) % needAlign;
+        if (pad > 0) extraBuf = Buffer.alloc(pad);
+        soAlignedCount += 1;
+      }
       const lfh = buildLfh({
         versionNeeded: 20,
         flags: 0,
@@ -1170,7 +1193,7 @@ function main() {
         compSize: item.buf.length,
         uncompSize: item.buf.length,
         nameBuf,
-        extraBuf: Buffer.alloc(0),
+        extraBuf,
       });
       writeAll(outFd, lfh);
       offset += lfh.length;
