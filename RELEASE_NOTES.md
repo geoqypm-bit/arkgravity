@@ -17,22 +17,14 @@
 - **鸿蒙 PC 全量 18 项权限默认开启**：覆盖全盘文件、桌面/文档/下载、持久化授权、剪贴板、截屏、辅助操作（`CONTROL_DEVICE`）、麦克风、摄像头、蓝牙、Wi-Fi 与后台保活；`resources.index` 严格对齐 RestoolV2 无尾随 NUL 格式。
 - **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043006`（可平滑覆盖 `2043003` / `2043004` / `2043005`）。
 
-## 启用真·本机电脑控制（CUA）编译步骤
+## 启用本机电脑控制（CUA）
 
-由于应用沙箱内不含 `clang`，请在 **HiShell**（或已启用 DevBox `clang 15.0.4` 的终端）运行一次：
-
-```bash
-cd /storage/Users/currentUser/Documents/Antigravity/HAP-RR/antigravity-ohos
-bash build_cua.sh
-bash apply_patch.sh HAP/Antigravity_0.1.16.hap HAP/ArkGravity_2.43.1_ohos.hap
-```
-
-`repack_hap.js` 会自动检测 `native/ark-cua.bin`，将其打入 `libs/arm64-v8a/ark-cua.bin`（4096 字节对齐、可执行权限）并登记进 `module.json` `executableBinaryPaths`。签名安装后，在「鸿蒙能力」里点 **「申请辅助操作授权」** 与 **「一键开启」** 并重启即可生效。
+本包已内置编译好的原生执行器 `libs/arm64-v8a/ark-cua.bin`（`39,296` 字节，ELF64 AArch64，动态链接 `/lib/ld-musl-aarch64.so.1` 与系统 `/system/lib64/ndk/` 4 个官方库）并登记进 `module.json` `executableBinaryPaths`。签名覆盖安装 `2043006` 后，在「鸿蒙能力」里点 **「申请辅助操作授权」** 与 **「一键开启」** 并重启即可生效。
 
 ## 校验信息
 
-- 文件名：`ArkGravity_2.43.1_ohos.hap`（未签名，需自签名安装；当前包未包含预编译 `ark-cua.bin`）
+- 文件名：`ArkGravity_2.43.1_ohos.hap`（未签名，需自签名安装；已内置 `ark-cua.bin`）
 - 版本：`2.43.1`（`versionCode: 2043006`）
-- 大小：`740,047,343` 字节（`705.76 MB`）
-- 条目数：`5285`（全部 `ZIP_STORED`，`71` 个 `.so` 均已 4096 字节对齐）
-- SHA-256：`b16ac52a79f85c82aac357ee83ccac93d6794fb0f6397e1860e02197bf48a44d`
+- 大小：`740,086,805` 字节（`705.80 MB`）
+- 条目数：`5286`（全部 `ZIP_STORED`，`71` 个 `.so` 均已 4096 字节对齐）
+- SHA-256：`afc1bd2b205d3274959cac5ae870c6cda66c49e6fe39d1232548de6723f5dc98`
