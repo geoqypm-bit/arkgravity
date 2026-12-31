@@ -1,6 +1,7 @@
 'use strict';
 
 const fs = require('node:fs');
+const http = require('node:http');
 const os = require('node:os');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
@@ -15,6 +16,77 @@ function getCuaBin() {
 function getCapturesDir() {
   const home = process.env.HOME || os.homedir();
   return path.join(home, '.gemini', 'antigravity', 'captures');
+}
+
+function getBridgeMetaPath() {
+  const home = process.env.HOME || os.homedir();
+  return path.join(home, '.gemini', 'antigravity', '.ark-bridge.json');
+}
+
+function captureViaElectronBridge(filePath, fmt, quality, timeoutMs = 15000) {
+  return new Promise((resolve) => {
+    const metaPath = getBridgeMetaPath();
+    let meta;
+    try {
+      if (!fs.existsSync(metaPath)) {
+        resolve({ ok: false, error: 'Electron bridge metadata not found' });
+        return;
+      }
+      meta = JSON.parse(fs.readFileSync(metaPath, 'utf8'));
+    } catch (err) {
+      resolve({ ok: false, error: `Failed to read bridge metadata: ${err?.message || String(err)}` });
+      return;
+    }
+    if (!meta || !meta.port || !meta.token) {
+      resolve({ ok: false, error: 'Invalid Electron bridge metadata' });
+      return;
+    }
+    const payload = JSON.stringify({
+      format: fmt,
+      quality,
+      outputPath: filePath,
+    });
+    const req = http.request(
+      {
+        hostname: '127.0.0.1',
+        port: Number(meta.port),
+        path: '/capture',
+        method: 'POST',
+        timeout: timeoutMs,
+        headers: {
+          'Content-Type': 'application/json',
+          'Content-Length': Buffer.byteLength(payload),
+          Authorization: `Bearer ${meta.token}`,
+        },
+      },
+      (res) => {
+        const chunks = [];
+        res.on('data', (chunk) => chunks.push(chunk));
+        res.on('end', () => {
+          const text = Buffer.concat(chunks).toString('utf8');
+          try {
+            const parsed = JSON.parse(text);
+            if (res.statusCode === 200 && parsed && parsed.ok !== false) {
+              resolve(parsed);
+            } else {
+              resolve({ ok: false, error: parsed?.error || `Bridge HTTP ${res.statusCode}` });
+            }
+          } catch {
+            resolve({ ok: false, error: `Bridge invalid JSON (HTTP ${res.statusCode})` });
+          }
+        });
+      },
+    );
+    req.on('timeout', () => {
+      req.destroy();
+      resolve({ ok: false, error: 'Electron bridge /capture timeout' });
+    });
+    req.on('error', (err) => {
+      resolve({ ok: false, error: `Electron bridge error: ${err?.message || String(err)}` });
+    });
+    req.write(payload);
+    req.end();
+  });
 }
 
 function runCua(args, timeoutMs = 20000) {
@@ -36,7 +108,9 @@ function runCua(args, timeoutMs = 20000) {
         }
       }
       if (parsed && typeof parsed === 'object') {
-        if (err && parsed.ok !== false) {
+        if (err && parsed.ok === true && err.signal === 'SIGSEGV') {
+          resolve(parsed);
+        } else if (err && parsed.ok !== false) {
           resolve({ ok: false, error: err.message, raw: lastLine });
         } else {
           resolve(parsed);
@@ -212,17 +286,45 @@ async function callTool(name, args = {}) {
       const dir = getCapturesDir();
       fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
       const ts = new Date().toISOString().replace(/[:.]/g, '-');
-      const filePath = path.join(dir, `cua-${ts}.${fmt === 'png' ? 'png' : 'jpg'}`);
-      const res = await runCua(['screenshot', filePath, fmt, String(quality)], 15000);
+      let filePath = path.join(dir, `cua-${ts}.${fmt === 'png' ? 'png' : 'jpg'}`);
+      let res = await runCua(['screenshot', filePath, fmt, String(quality)], 15000);
       if (res.ok === false) {
-        return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: true };
+        const fb = await captureViaElectronBridge(filePath, fmt, quality, 15000);
+        if (fb.ok !== false) {
+          if (fb.path) filePath = fb.path;
+          let info = null;
+          try {
+            info = await runCua(['info'], 5000);
+          } catch {
+            info = null;
+          }
+          res = {
+            ...fb,
+            ...(info && info.ok !== false
+              ? {
+                  logicalWidth: info.logicalWidth,
+                  logicalHeight: info.logicalHeight,
+                  physicalWidth: info.physicalWidth,
+                  physicalHeight: info.physicalHeight,
+                  virtualPixelRatio: info.virtualPixelRatio,
+                }
+              : {}),
+            fallbackFrom: res.error || 'ark-cua screenshot failed',
+          };
+        } else {
+          return {
+            content: [{ type: 'text', text: JSON.stringify({ ok: false, error: res.error, code: res.code, bridgeError: fb.error }) }],
+            isError: true,
+          };
+        }
       }
+      const actualFmt = res.format === 'png' ? 'png' : fmt === 'png' ? 'png' : 'jpeg';
       const content = [{ type: 'text', text: JSON.stringify(res) }];
       if (fs.existsSync(filePath)) {
         const imgBuf = fs.readFileSync(filePath);
         content.push({
           type: 'image',
-          mimeType: fmt === 'png' ? 'image/png' : 'image/jpeg',
+          mimeType: actualFmt === 'png' ? 'image/png' : 'image/jpeg',
           data: imgBuf.toString('base64'),
         });
       }

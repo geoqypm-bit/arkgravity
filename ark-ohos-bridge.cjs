@@ -1,6 +1,7 @@
 'use strict';
 
 const { execFile } = require('node:child_process');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -59,6 +60,10 @@ function getMcpConfigPath(homeDir) {
 
 function getCapturesDir(homeDir) {
   return path.join(resolveHomeDir(homeDir), '.gemini', 'antigravity', 'captures');
+}
+
+function getBridgeMetaPath(homeDir) {
+  return path.join(resolveHomeDir(homeDir), '.gemini', 'antigravity', '.ark-bridge.json');
 }
 
 function isLocalHubOrigin(rawUrl) {
@@ -352,6 +357,9 @@ function install(deps = {}, options = {}) {
   installSessionCapabilities(deps, authorizeEvent);
 
   let keepAwakeBlockerId = null;
+  let bridgeServer = null;
+  const bridgeMetaPath = getBridgeMetaPath(homeDir);
+  const bridgeToken = crypto.randomBytes(32).toString('hex');
 
   const stopKeepAwake = () => {
     if (keepAwakeBlockerId !== null) {
@@ -364,8 +372,168 @@ function install(deps = {}, options = {}) {
     }
   };
 
+  const stopBridgeServer = () => {
+    if (bridgeServer) {
+      try {
+        bridgeServer.close();
+      } catch {
+        // Ignore close errors during shutdown
+      }
+      bridgeServer = null;
+    }
+    try {
+      if (fs.existsSync(bridgeMetaPath)) {
+        const meta = JSON.parse(fs.readFileSync(bridgeMetaPath, 'utf8'));
+        if (meta && meta.pid === process.pid) {
+          fs.unlinkSync(bridgeMetaPath);
+        }
+      }
+    } catch {
+      // Ignore cleanup errors during shutdown
+    }
+  };
+
+  const verifyBearerToken = (authHeader) => {
+    if (typeof authHeader !== 'string' || !authHeader.startsWith('Bearer ')) return false;
+    const supplied = Buffer.from(authHeader.slice(7).trim(), 'utf8');
+    const expected = Buffer.from(bridgeToken, 'utf8');
+    if (supplied.length !== expected.length) return false;
+    return crypto.timingSafeEqual(supplied, expected);
+  };
+
+  const resolveSafeCapturePath = (requestedPath, ext) => {
+    const capturesDir = getCapturesDir(homeDir);
+    fs.mkdirSync(capturesDir, { recursive: true, mode: 0o700 });
+    const realBase = path.resolve(capturesDir);
+    if (typeof requestedPath === 'string' && requestedPath.trim()) {
+      const candidate = path.resolve(requestedPath.trim());
+      if (candidate === realBase || candidate.startsWith(`${realBase}${path.sep}`)) {
+        return candidate;
+      }
+    }
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    return path.join(realBase, `cua-${ts}.${ext}`);
+  };
+
+  if (typeof desktopCapturer?.getSources === 'function') {
+    const server = http.createServer((req, res) => {
+      const sendJson = (statusCode, payload) => {
+        const body = JSON.stringify(payload);
+        res.writeHead(statusCode, {
+          'Content-Type': 'application/json; charset=utf-8',
+          'Content-Length': Buffer.byteLength(body),
+        });
+        res.end(body);
+      };
+
+      if (req.method !== 'POST' || req.url !== '/capture') {
+        sendJson(404, { ok: false, error: 'Not found' });
+        return;
+      }
+      if (!verifyBearerToken(req.headers.authorization)) {
+        sendJson(401, { ok: false, error: 'Unauthorized' });
+        return;
+      }
+
+      const chunks = [];
+      let totalBytes = 0;
+      req.on('data', (chunk) => {
+        totalBytes += chunk.length;
+        if (totalBytes <= 65536) {
+          chunks.push(chunk);
+        }
+      });
+      req.on('end', async () => {
+        let reqBody = {};
+        if (chunks.length > 0) {
+          try {
+            const parsed = JSON.parse(Buffer.concat(chunks).toString('utf8'));
+            if (parsed && typeof parsed === 'object') reqBody = parsed;
+          } catch {
+            sendJson(400, { ok: false, error: 'Invalid JSON body' });
+            return;
+          }
+        }
+        const wantJpeg = String(reqBody.format || 'jpeg').toLowerCase() === 'jpeg';
+        const rawQuality = Number(reqBody.quality);
+        const quality = Number.isFinite(rawQuality)
+          ? Math.min(100, Math.max(40, Math.round(rawQuality)))
+          : 85;
+        try {
+          const sources = await desktopCapturer.getSources({
+            types: ['screen'],
+            thumbnailSize: { width: 1920, height: 1280 },
+          });
+          if (!Array.isArray(sources) || sources.length === 0 || !sources[0]?.thumbnail) {
+            sendJson(500, { ok: false, error: 'No screen source available from desktopCapturer' });
+            return;
+          }
+          const thumb = sources[0].thumbnail;
+          let imgBuf = null;
+          let actualFmt = 'png';
+          if (wantJpeg && typeof thumb.toJPEG === 'function') {
+            imgBuf = thumb.toJPEG(quality);
+            actualFmt = 'jpeg';
+          } else if (typeof thumb.toPNG === 'function') {
+            imgBuf = thumb.toPNG();
+            actualFmt = 'png';
+          }
+          if (!imgBuf || !imgBuf.length) {
+            sendJson(500, { ok: false, error: 'Captured image buffer is empty' });
+            return;
+          }
+          const ext = actualFmt === 'png' ? 'png' : 'jpg';
+          const filePath = resolveSafeCapturePath(reqBody.outputPath, ext);
+          fs.writeFileSync(filePath, imgBuf, { mode: 0o600 });
+          const size = typeof thumb.getSize === 'function' ? thumb.getSize() : { width: 0, height: 0 };
+          sendJson(200, {
+            ok: true,
+            path: filePath,
+            format: actualFmt,
+            width: size.width || 0,
+            height: size.height || 0,
+            bytes: imgBuf.length,
+            via: 'desktopCapturer',
+          });
+        } catch (err) {
+          sendJson(500, { ok: false, error: err?.message || String(err) });
+        }
+      });
+    });
+
+    server.on('error', () => {
+      // Non-fatal: bridge loopback fallback stays unavailable
+      bridgeServer = null;
+    });
+    server.listen(0, '127.0.0.1', () => {
+      try {
+        const addr = server.address();
+        if (addr && typeof addr === 'object' && addr.port) {
+          const metaDir = path.dirname(bridgeMetaPath);
+          fs.mkdirSync(metaDir, { recursive: true, mode: 0o700 });
+          const tmpMeta = `${bridgeMetaPath}.${process.pid}.${Date.now()}.tmp`;
+          fs.writeFileSync(
+            tmpMeta,
+            `${JSON.stringify({ port: addr.port, token: bridgeToken, pid: process.pid })}\n`,
+            { encoding: 'utf8', mode: 0o600 },
+          );
+          fs.renameSync(tmpMeta, bridgeMetaPath);
+        }
+      } catch {
+        // Ignore metadata write failure
+      }
+    });
+    if (typeof server.unref === 'function') {
+      server.unref();
+    }
+    bridgeServer = server;
+  }
+
   if (typeof app?.once === 'function') {
-    app.once('will-quit', stopKeepAwake);
+    app.once('will-quit', () => {
+      stopKeepAwake();
+      stopBridgeServer();
+    });
   }
 
   const assertAuthorized = (event, channel) => {
@@ -691,7 +859,9 @@ function install(deps = {}, options = {}) {
 
   return {
     stopKeepAwake,
+    stopBridgeServer,
     getMcpConfigPath: () => getMcpConfigPath(homeDir),
+    getBridgeMetaPath: () => bridgeMetaPath,
   };
 }
 
@@ -703,6 +873,7 @@ module.exports = {
   probeLocalHttp,
   toggleMcpPreset,
   getConfiguredPresets,
+  getBridgeMetaPath,
   DEVBOX_MCP_URL,
   HAITAI_CDP_URL,
   BUNDLED_CUA_BIN,

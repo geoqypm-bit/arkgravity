@@ -21,6 +21,7 @@
 #include <string.h>
 #include <strings.h>
 #include <sys/stat.h>
+#include <time.h>
 #include <unistd.h>
 
 /* Official HarmonyOS Input Kit enum constants (oh_input_manager.h) */
@@ -158,7 +159,11 @@ static void print_error(const char *msg, int code) {
 }
 
 static void msleep(int ms) {
-    if (ms > 0) usleep((useconds_t)ms * 1000U);
+    if (ms <= 0) return;
+    struct timespec ts;
+    ts.tv_sec = ms / 1000;
+    ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+    nanosleep(&ts, NULL);
 }
 
 static int load_input_lib(ArkLibs *L) {
@@ -848,5 +853,7 @@ int main(int argc, char **argv) {
         print_error("Unknown subcommand", -1);
         rc = 1;
     }
-    return rc;
+    fflush(stdout);
+    fflush(stderr);
+    _exit(rc);
 }

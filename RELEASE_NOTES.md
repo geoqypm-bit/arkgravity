@@ -4,6 +4,11 @@
 
 ## 本版更新内容
 
+- **CUA 原生稳定性与自签包截屏回退修复 + 打包自动备份（`2043008`）**：
+  - 修复 `native/ark-cua.c` 退出时因 HarmonyOS C++ IPC NDK `.fini_array` 析构触发的 `SIGSEGV (EXIT=139)`，改为 `fflush(stdout); fflush(stderr); _exit(rc);`；同时用 POSIX `nanosleep` 替换 `usleep` 实现零编译警告。
+  - 在 `dist/ark-ohos-bridge.cjs` 中新增仅绑定 `127.0.0.1:0` 且带随机 32 字节 Bearer Token 校验（`crypto.timingSafeEqual`）的 `/capture` 回环端点（写入 `~/.gemini/antigravity/.ark-bridge.json`，`will-quit` 自动清理）。
+  - `dist/ark-cua-mcp.cjs` 的 `computer_screenshot` 在原生 `CaptureScreenPixelmap` 失败（如自签 HAP 触发 `CUSTOM_SCREEN_CAPTURE` ACL `code: 201`）时自动回退到 Electron `desktopCapturer` 本地回环桥，并补全屏幕逻辑/物理尺寸元数据与内联 base64 图片；同时兼容旧版二进制 `ok: true` 后退出 `SIGSEGV` 的 JSON 解析。
+  - `apply_patch.sh` 新增覆盖输出 `.hap` 前自动备份到 `<output_dir>/Backup/<name>_backup_YYYYMMDD_HHMMSS.hap`（可通过 `--no-backup` 关闭）。
 - **修复启动阶段 `hubContents` TDZ 崩溃（`2043007`）**：修复 `patch_full.py` 在 `dist/utils.js` 第 `1188` 行过早引用尚未声明的 `const hubContents` 导致的 `MAIN ReferenceError utils.js:1188:5`，改为通过顶层函数 `getHubWebContents(win)` 安全绑定 `did-finish-load` 标题重写，并在 `apply_patch.sh` 校验阶段新增 TDZ 防回归检查。
 - **鸿蒙 PC 本机电脑控制（CUA）完整栈就绪**：
   - 新增 `native/ark-cua.c`（零第三方头文件依赖，`dlopen` 动态调用 `/system/lib64/ndk/` 下的 `libohinput.so`、`libnative_display_manager.so`、`libimage_packer.so`、`libpixelmap.so`）与一键编译脚本 `build_cua.sh`。
@@ -16,16 +21,13 @@
   - `dist/ark-ohos-bridge.cjs`（10 个限权 `ark:*` IPC 通道）+ `session.defaultSession` 音视频/剪贴板/屏幕捕获放行（保留 File System Access 默认检查）。
   - 应用内 **「鸿蒙能力」** 中心整合：全盘/桌面/文档/下载/麦克风/摄像头/屏幕捕获/剪贴板实时探针、打开系统设置、重新授权项目文件夹、一键截屏并复制剪贴板（支持 `desktopCapturer` → `ark-cua` 自动降级）、长任务防休眠开关、DevBox MCP 与海泰浏览器 CDP 一键接入。
 - **鸿蒙 PC 全量 18 项权限默认开启**：覆盖全盘文件、桌面/文档/下载、持久化授权、剪贴板、截屏、辅助操作（`CONTROL_DEVICE`）、麦克风、摄像头、蓝牙、Wi-Fi 与后台保活；`resources.index` 严格对齐 RestoolV2 无尾随 NUL 格式。
-- **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043007`（可平滑覆盖 `2043003` / `2043004` / `2043005` / `2043006`）。
+- **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043008`（可平滑覆盖 `2043003` / `2043004` / `2043005` / `2043006` / `2043007`）。
 
 ## 启用本机电脑控制（CUA）
 
-本包已内置编译好的原生执行器 `libs/arm64-v8a/ark-cua.bin`（`39,296` 字节，ELF64 AArch64，动态链接 `/lib/ld-musl-aarch64.so.1` 与系统 `/system/lib64/ndk/` 4 个官方库）并登记进 `module.json` `executableBinaryPaths`。签名覆盖安装 `2043007` 后，在「鸿蒙能力」里点 **「申请辅助操作授权」** 与 **「一键开启」** 并重启即可生效。
+本包已内置编译好的原生执行器 `libs/arm64-v8a/ark-cua.bin`（动态链接 `/lib/ld-musl-aarch64.so.1` 与系统 `/system/lib64/ndk/` 4 个官方库）并登记进 `module.json` `executableBinaryPaths`。在 HiShell 执行 `bash build_cua.sh && bash apply_patch.sh HAP/Antigravity_0.1.16.hap HAP/ArkGravity_2.43.1_ohos.hap` 重编打包后签名覆盖安装 `2043008`，在「鸿蒙能力」里点 **「申请辅助操作授权」** 与 **「一键开启」** 并重启即可生效。
 
 ## 校验信息
 
-- 文件名：`ArkGravity_2.43.1_ohos.hap`（未签名，需自签名安装；已内置 `ark-cua.bin`）
-- 版本：`2.43.1`（`versionCode: 2043007`）
-- 大小：`740,086,817` 字节（`705.80 MB`）
-- 条目数：`5286`（全部 `ZIP_STORED`，`71` 个 `.so` 均已 4096 字节对齐）
-- SHA-256：`b7a20ff9e5361c937e3a65e00ab7c830ab27a306ca8612e111e6c415b4ea4031`
+- 上一版 `2043007`（已备份至 `HAP/Backup/`）SHA-256：`b7a20ff9e5361c937e3a65e00ab7c830ab27a306ca8612e111e6c415b4ea4031`
+- 目标 `2043008` 需在 HiShell 重新编译 `ark-cua.bin` 并执行 `apply_patch.sh` 后填入最终文件大小与 SHA-256。

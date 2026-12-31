@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-  echo "Usage: $0 <input.hap> [output.hap] [--version-name VER] [--version-code CODE] [--bundle-name ID] [--minimal-perms]"
+  echo "Usage: $0 <input.hap> [output.hap] [--version-name VER] [--version-code CODE] [--bundle-name ID] [--minimal-perms] [--no-backup]"
   exit 2
 fi
 
@@ -12,7 +12,8 @@ shift
 
 OUTPUT_HAP=""
 VERSION_NAME="${AG_PLUS_VERSION:-2.43.1}"
-VERSION_CODE="${AG_VERSION_CODE:-2043007}"
+VERSION_CODE="${AG_VERSION_CODE:-2043008}"
+AUTO_BACKUP=1
 EXTRA_ARGS=()
 
 while [[ $# -gt 0 ]]; do
@@ -27,6 +28,8 @@ while [[ $# -gt 0 ]]; do
       EXTRA_ARGS+=("--extra-perms"); shift ;;
     --minimal-perms)
       EXTRA_ARGS+=("--minimal-perms"); shift ;;
+    --no-backup)
+      AUTO_BACKUP=0; shift ;;
     --*)
       EXTRA_ARGS+=("$1"); shift ;;
     *)
@@ -94,6 +97,17 @@ if (!m) throw new Error("ag-splash-script not found");
 fs.writeFileSync(process.argv[2], m[1]);
 ' "$TMP_BUILD/index.html" "$TMP_BUILD/splash.js"
 node --check "$TMP_BUILD/splash.js"
+
+if [[ "$AUTO_BACKUP" -eq 1 && -f "$OUTPUT_HAP" ]]; then
+  OUT_DIR="$(dirname "$OUTPUT_HAP")"
+  OUT_BASE="$(basename "$OUTPUT_HAP")"
+  BACKUP_DIR="$OUT_DIR/Backup"
+  BACKUP_TS="$(date +%Y%m%d_%H%M%S)"
+  BACKUP_PATH="$BACKUP_DIR/${OUT_BASE%.hap}_backup_${BACKUP_TS}.hap"
+  mkdir -p "$BACKUP_DIR"
+  echo "[backup] Saving existing $OUTPUT_HAP -> $BACKUP_PATH ..."
+  cp -f "$OUTPUT_HAP" "$BACKUP_PATH"
+fi
 
 echo "[4/4] Repacking $OUTPUT_HAP ..."
 node "$SCRIPT_DIR/repack_hap.js" --input "$INPUT_HAP" --output "$OUTPUT_HAP" \
