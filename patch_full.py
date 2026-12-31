@@ -1565,7 +1565,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   --warning: #FBBF24 !important;
   --success: #34D399 !important;
   --code-foreground: #E2E8F0 !important;
-  --home-glow: transparent !important;
+  --home-glow: radial-gradient(ellipse 68% 48% at 50% 6%, rgba(66, 133, 244, 0.14) 0%, rgba(99, 102, 241, 0.06) 38%, transparent 72%) !important;
   --scrim: rgba(4, 7, 13, 0.72) !important;
   --glass-highlight: transparent !important;
 
@@ -1662,6 +1662,54 @@ html[data-ag-cs-style] .ag-cs-crab-hat,
 html[data-ag-cs-style] .ag-cs-crab-hat-burst {
   display: none !important;
 }
+
+/* === Antigravity (AGY) Deep Space Orbital Canvas Backdrop === */
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-shell:not([data-has-browser-hole="true"]) {
+  background-color: #090C12 !important;
+  background-image:
+    radial-gradient(ellipse 72% 48% at 52% -6%, rgba(66, 133, 244, 0.13) 0%, rgba(99, 102, 241, 0.05) 42%, transparent 74%),
+    radial-gradient(circle 540px at 94% 96%, rgba(34, 211, 238, 0.07) 0%, transparent 66%),
+    radial-gradient(circle 520px at 6% 90%, rgba(99, 102, 241, 0.055) 0%, transparent 64%),
+    radial-gradient(rgba(148, 185, 255, 0.075) 1px, transparent 1px) !important;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 28px 28px !important;
+  background-position: 0 0, 0 0, 0 0, 14px 14px !important;
+}
+
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet[data-ag-cs-home-sheet="1"]:not([data-has-browser-hole="true"]) {
+  background-color: #090C12 !important;
+  background-image:
+    radial-gradient(circle 420px at 50% 42%, transparent calc(100% - 1.5px), rgba(96, 165, 250, 0.085) calc(100% - 1px), rgba(96, 165, 250, 0.085) 100%, transparent calc(100% + 1px)),
+    radial-gradient(circle 640px at 50% 42%, transparent calc(100% - 1.5px), rgba(129, 140, 248, 0.05) calc(100% - 1px), rgba(129, 140, 248, 0.05) 100%, transparent calc(100% + 1px)),
+    radial-gradient(ellipse 68% 46% at 50% 12%, rgba(66, 133, 244, 0.16) 0%, rgba(99, 102, 241, 0.065) 42%, transparent 74%),
+    radial-gradient(circle 480px at 88% 88%, rgba(34, 211, 238, 0.075) 0%, transparent 66%),
+    radial-gradient(rgba(148, 185, 255, 0.085) 1px, transparent 1px) !important;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 28px 28px !important;
+  background-position: 0 0, 0 0, 0 0, 0 0, 14px 14px !important;
+}
+
+/* Elevated frosted glass card for Home usage stats & 120Hz smooth micro-transitions */
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .ag-cs-home-panel {
+  background: rgba(18, 24, 38, 0.74) !important;
+  backdrop-filter: blur(16px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(16px) saturate(135%) !important;
+  border: 1px solid rgba(147, 197, 253, 0.14) !important;
+  box-shadow:
+    inset 0 1px 0 rgba(191, 219, 254, 0.10),
+    0 18px 42px -14px rgba(0, 0, 0, 0.58) !important;
+  transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    border-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
+    box-shadow 180ms cubic-bezier(0.2, 0.8, 0.2, 1) !important;
+}
+
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .ag-cs-home-panel:hover {
+  border-color: rgba(96, 165, 250, 0.24) !important;
+}
+
+/* Crisp 120Hz GPU-accelerated interactive transitions */
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-shell button,
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-shell a {
+  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+}
 """
 
 
@@ -1684,7 +1732,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
         background: transparent;
         overflow: hidden;
         opacity: 1;
-        transform: scale(1);
+        transform: translate3d(0, 0, 0) scale(1);
+        will-change: opacity, transform;
         transform-origin: center center;
         transition: opacity 400ms cubic-bezier(0.22, 1, 0.36, 1),
           transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
@@ -1709,8 +1758,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
         width: 100%;
         height: 100%;
         display: block;
-        transform: translateZ(0);
-        will-change: transform;
+        transform: translate3d(0, 0, 0);
+        will-change: opacity, transform;
         pointer-events: none;
       }
       #ag-shared-hero {
@@ -1851,7 +1900,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           const MIN_LAUNCH_AT = 4.55;
           const HOLD_TIMEOUT_AT = 15.0;
           const LAUNCH_FADE_DUR = 0.40;
-          const MAX_LONG_EDGE = 2000;
+          const MAX_LONG_EDGE = 2400;
 
           const glOpts = {
             powerPreference: 'high-performance',
@@ -2274,7 +2323,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           function layout(w, h, rawDpr) {
             W = Math.max(1, w);
             H = Math.max(1, h);
-            const dprCap = Math.min(rawDpr || 1, 1.5);
+            const dprCap = Math.min(rawDpr || 1, 2.0);
             const longEdge = Math.max(W, H) * dprCap;
             effDpr = longEdge > MAX_LONG_EDGE ? (dprCap * MAX_LONG_EDGE / longEdge) : dprCap;
             canvas.width = Math.max(1, Math.round(W * effDpr));
@@ -2492,7 +2541,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           let readyNotified = false;
           let timeoutNotified = false;
           let lastNow = performance.now();
-          let smoothDt = 1 / 60;
+          let smoothDt = 1 / 120;
+          let dtBootstrapped = false;
           let t = 0;
           let rafId = 0;
 
@@ -2500,9 +2550,14 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             if (disposed) return;
             const rawDt = Math.max(0, (now - lastNow) / 1000);
             lastNow = now;
-            // Strictly clamped + smoothed dt prevents cold-start stalls and frame-jitter spikes during morph
-            const clampedDt = Math.min(rawDt, 0.025);
-            smoothDt = smoothDt * 0.55 + clampedDt * 0.45;
+            // Lock immediately to native refresh rate (60Hz/90Hz/120Hz/144Hz) while clamping cold-start stalls
+            const clampedDt = Math.min(rawDt, 0.020);
+            if (!dtBootstrapped && rawDt > 0.002 && rawDt < 0.020) {
+              smoothDt = rawDt;
+              dtBootstrapped = true;
+            } else {
+              smoothDt = smoothDt * 0.25 + clampedDt * 0.75;
+            }
             t += smoothDt;
 
             if (!launchStarted) {
@@ -3650,6 +3705,12 @@ def patch_harmony_cjs(code: str) -> str:
     target = "  process.chdir(home)\n  require('./dist/main.js')"
     replacement = (
         "  process.chdir(home)\n"
+        "  /*__agGpu120HzV1*/\n"
+        "  try {\n"
+        "    for (const sw of ['enable-gpu-rasterization','enable-zero-copy','enable-accelerated-2d-canvas','ignore-gpu-blocklist','enable-smooth-scrolling']) {\n"
+        "      try { app.commandLine.appendSwitch(sw) } catch {}\n"
+        "    }\n"
+        "  } catch {}\n"
         "  /*__agStableChannelMigrateV1*/\n"
         "  try {\n"
         "    const geminiDir=path.join(home,'.gemini')\n"

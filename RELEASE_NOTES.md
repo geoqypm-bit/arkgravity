@@ -4,6 +4,10 @@
 
 ## 本版更新内容
 
+- **GPU 硬件加速、原生 120Hz 高刷适配与 AGY 深空轨道背景（`2043008`）**：
+  - 在 `harmony.cjs` 启动早期（`main.js` 之前）注入 5 项安全 GPU 加速开关（`enable-gpu-rasterization`、`enable-zero-copy`、`enable-accelerated-2d-canvas`、`ignore-gpu-blocklist`、`enable-smooth-scrolling`），保留鸿蒙原生 120Hz VSync 与 EGL/GLES 后端。
+  - 开屏 WebGL2 渲染器升级至原生高刷 `dt` 锁帧（`smoothDt = 1 / 120` + 首帧自适应 `60/90/120/144Hz`）并提升分辨率上限至 `2400px` / `dprCap = 2.0`，匹配 2880×1920（`1.75x`）锐利显示。
+  - 主界面与新建对话页升级为 **Antigravity 深空轨道背景**（顶部钴蓝/靛紫极光光晕 + 右下青色反重力微光 + `28px` 精密微点阵；首页附加双层同心轨道环与毛玻璃统计卡片，严格保留 `[data-has-browser-hole="true"]` 透空）。
 - **开屏 Gemini → Antigravity 3D 拱起帐篷变形动画（`2043008`）**：参考逆序 3D 折纸过渡重建 `morphProg` WebGL2/GLSL 着色器与 `64×32` 网格：四角星旋转 `-45°` 并在中心拱起为 3D 山峰穹顶、四脚前倾下垂带轻微 `yaw` 分离与深度遮挡（`DEPTH_TEST` 仅在变形区间开启并立即关闭，不影响粒子/2D 图层），再柔和熔合为官方 Antigravity A 标；起止帧（`uMorph = 0 / 1`）严格对齐原轮廓与平涂颜色，保留 `clearLogo → logoCleared` 零双影握手。
 - **CUA 原生稳定性与自签包截屏回退修复 + 打包自动备份（`2043008`）**：
   - 修复 `native/ark-cua.c` 退出时因 HarmonyOS C++ IPC NDK `.fini_array` 析构触发的 `SIGSEGV (EXIT=139)`，改为 `fflush(stdout); fflush(stderr); _exit(rc);`；同时用 POSIX `nanosleep` 替换 `usleep` 实现零编译警告。
