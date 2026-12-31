@@ -565,12 +565,12 @@ html[data-ag-cs-hud-polish="on"] .ag-cs-inline-stats {
   color: var(--foreground);
 }
 .ag-cs-orch-switch.is-active {
-  background: color-mix(in srgb, #4285F4 15%, transparent) !important;
-  color: #60A5FA !important;
+  background: color-mix(in srgb, var(--primary, #4285F4) 16%, transparent) !important;
+  color: color-mix(in srgb, var(--primary, #4285F4) 80%, #ffffff) !important;
   font-weight: 600;
 }
 .ag-cs-orch-switch.is-active:hover {
-  background: color-mix(in srgb, #4285F4 22%, transparent) !important;
+  background: color-mix(in srgb, var(--primary, #4285F4) 24%, transparent) !important;
 }
 html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-composer-footer .ag-cs-orch-switch {
   margin-left: 0;
@@ -581,10 +581,10 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-composer-footer .ag-cs-orc
   border-radius: 7px;
 }
 html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-composer-footer .ag-cs-orch-switch.is-active {
-  background: color-mix(in srgb, #4285F4 15%, transparent) !important;
+  background: color-mix(in srgb, var(--primary, #4285F4) 16%, transparent) !important;
 }
 html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-composer-footer .ag-cs-orch-switch.is-active:hover {
-  background: color-mix(in srgb, #4285F4 22%, transparent) !important;
+  background: color-mix(in srgb, var(--primary, #4285F4) 24%, transparent) !important;
 }
 .ag-cs-orch-switch.is-disabled,
 .ag-cs-orch-switch[aria-disabled="true"] {
@@ -598,8 +598,8 @@ html[data-ag-cs-style][data-ag-cs-composer="on"] .agy-composer-footer .ag-cs-orc
 }
 .ag-cs-orch-switch.is-active.is-disabled:hover,
 .ag-cs-orch-switch.is-active[aria-disabled="true"]:hover {
-  background: color-mix(in srgb, #4285F4 15%, transparent) !important;
-  color: #60A5FA !important;
+  background: color-mix(in srgb, var(--primary, #4285F4) 16%, transparent) !important;
+  color: color-mix(in srgb, var(--primary, #4285F4) 80%, #ffffff) !important;
 }
 .ag-cs-orch-switch.is-inline {
   order: initial;

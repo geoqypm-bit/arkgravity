@@ -748,7 +748,7 @@ html[data-ag-cs-turn-heat="on"] .ag-cs-turn-bar[data-heat-level]::after {
 }
 html[data-ag-cs-turn-heat="on"] .ag-cs-turn-bar[data-heat-level="low"]::after { background: rgba(96, 165, 250, 0.58); }
 html[data-ag-cs-turn-heat="on"] .ag-cs-turn-bar[data-heat-level="mid"]::after { background: rgba(251, 179, 21, 0.72); }
-html[data-ag-cs-turn-heat="on"] .ag-cs-turn-bar[data-heat-level="high"]::after { background: rgba(96, 165, 250, 0.88); }
+html[data-ag-cs-turn-heat="on"] .ag-cs-turn-bar[data-heat-level="high"]::after { background: color-mix(in srgb, var(--primary, #60A5FA) 88%, transparent); }
 html[data-ag-cs-turn-heat="on"] .ag-cs-turn-bar[data-heat-level]:hover::after { opacity: 1; }
 html[data-ag-cs-hud-polish="on"] .ag-cs-tb-idx,
 html[data-ag-cs-hud-polish="on"] .ag-cs-tb-model,

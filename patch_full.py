@@ -525,6 +525,12 @@ const __agMountAmbientStage = () => {{
   const stage = document.createElement('div');
   stage.id = 'ag-ambient-stage';
   stage.setAttribute('aria-hidden', 'true');
+  const orbA = document.createElement('div');
+  orbA.className = 'ag-amb-orb ag-amb-orb-a';
+  const orbB = document.createElement('div');
+  orbB.className = 'ag-amb-orb ag-amb-orb-b';
+  stage.appendChild(orbA);
+  stage.appendChild(orbB);
   const canvas = document.createElement('canvas');
   canvas.id = 'ag-particle-canvas';
   stage.appendChild(canvas);
@@ -537,13 +543,35 @@ const __agMountAmbientStage = () => {{
   const ctx = canvas.getContext('2d', {{ alpha: true, desynchronized: true }});
   if (!ctx) return;
 
-  const COLORS = [
-    [66, 133, 244],   // #4285F4 Google Blue
-    [96, 165, 250],   // #60A5FA Sky Blue
-    [129, 140, 248],  // #818CF8 Indigo
-    [34, 211, 238],   // #22D3EE Cyan
-    [167, 139, 250],  // #A78BFA Violet
-  ];
+  const parseAccentRgb = () => {{
+    try {{
+      const raw = (getComputedStyle(document.documentElement).getPropertyValue('--primary') || '').trim();
+      if (raw.startsWith('#')) {{
+        const h = raw.slice(1);
+        if (h.length === 3) {{
+          return [parseInt(h[0]+h[0],16), parseInt(h[1]+h[1],16), parseInt(h[2]+h[2],16)];
+        }}
+        if (h.length >= 6) {{
+          return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
+        }}
+      }}
+      const m = raw.match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+      if (m) return [parseInt(m[1],10), parseInt(m[2],10), parseInt(m[3],10)];
+    }} catch {{}}
+    return [66, 133, 244];
+  }};
+  const makePalette = () => {{
+    const [r, g, b] = parseAccentRgb();
+    const mixW = (t) => [Math.round(r+(255-r)*t), Math.round(g+(255-g)*t), Math.round(b+(255-b)*t)];
+    return [
+      [r, g, b],
+      mixW(0.28),
+      [Math.min(255, Math.round(r*0.78+129*0.22)), Math.min(255, Math.round(g*0.78+140*0.22)), Math.min(255, Math.round(b*0.78+248*0.22))],
+      [Math.min(255, Math.round(r*0.60+34*0.40)), Math.min(255, Math.round(g*0.60+211*0.40)), Math.min(255, Math.round(b*0.60+238*0.40))],
+      mixW(0.45),
+    ];
+  }};
+  let COLORS = makePalette();
   const AMBIENT_COUNT = 82;
   const TRAIL_POOL_SIZE = 28;
   const CONNECT_DIST = 145;
@@ -771,9 +799,22 @@ const __agMountAmbientStage = () => {{
   }}, {{ passive: true }});
 
   document.addEventListener('visibilitychange', ensureRunning, {{ passive: true }});
-  if (typeof MutationObserver === 'function' && document.body) {{
-    const mo = new MutationObserver(ensureRunning);
-    mo.observe(document.body, {{ attributes: true, attributeFilter: ['data-has-browser-hole'] }});
+  const refreshPalette = () => {{
+    COLORS = makePalette();
+    for (let i = 0; i < AMBIENT_COUNT; i += 1) {{
+      const c = COLORS[i % COLORS.length];
+      ambient[i].rgb = c[0] + ',' + c[1] + ',' + c[2];
+    }}
+  }};
+  if (typeof MutationObserver === 'function') {{
+    if (document.body) {{
+      const mo = new MutationObserver(ensureRunning);
+      mo.observe(document.body, {{ attributes: true, attributeFilter: ['data-has-browser-hole'] }});
+    }}
+    if (document.documentElement) {{
+      const moTheme = new MutationObserver(refreshPalette);
+      moTheme.observe(document.documentElement, {{ attributes: true, attributeFilter: ['style', 'class'] }});
+    }}
   }}
 }};
 if (document.body) __agMountAmbientStage();
@@ -1791,7 +1832,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light-theme,
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   color-scheme: dark !important;
 
-  --background: #0B0E14 !important;
+  /* --background intentionally follows Settings theme */
   --content: #0B0E14 !important;
   --shell: #0B0E14 !important;
   --shell-canvas: #121722 !important;
@@ -1817,9 +1858,8 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   --muted-foreground: #8C9AB5 !important;
   --placeholder: #62718E !important;
 
-  --primary: #4285F4 !important;
   --primary-foreground: #FFFFFF !important;
-  --link: #60A5FA !important;
+  --link: color-mix(in srgb, var(--primary, #4285F4) 78%, #ffffff) !important;
   --error: #F87171 !important;
   --warning: #FBBF24 !important;
   --success: #34D399 !important;
@@ -1834,14 +1874,14 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   --onyx-selected: #1B2335 !important;
   --onyx-key: #222C42 !important;
 
-  --fg-cursor: #4285F4 !important;
+  --fg-cursor: var(--primary, #4285F4) !important;
   --ag-user-bubble: #1B2335 !important;
-  --ag-composer-border: rgba(96, 165, 250, 0.14) !important;
-  --ag-composer-border-focus: rgba(96, 165, 250, 0.45) !important;
-  --ag-accent-fill: #4285F4 !important;
-  --ag-accent-fill-hover: #60A5FA !important;
-  --ag-focus: rgba(66, 133, 244, 0.55) !important;
-  --ag-selection: rgba(66, 133, 244, 0.28) !important;
+  --ag-composer-border: color-mix(in srgb, var(--primary, #4285F4) 18%, transparent) !important;
+  --ag-composer-border-focus: color-mix(in srgb, var(--primary, #4285F4) 50%, transparent) !important;
+  --ag-accent-fill: var(--primary, #4285F4) !important;
+  --ag-accent-fill-hover: color-mix(in srgb, var(--primary, #4285F4) 82%, #ffffff) !important;
+  --ag-focus: color-mix(in srgb, var(--primary, #4285F4) 55%, transparent) !important;
+  --ag-selection: color-mix(in srgb, var(--primary, #4285F4) 28%, transparent) !important;
   --ag-scroll-thumb: rgba(96, 165, 250, 0.22) !important;
   --ag-scroll-thumb-active: rgba(96, 165, 250, 0.42) !important;
   --ag-sidebar-text: #B6C2D9 !important;
@@ -1871,8 +1911,8 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   --ag-cs-focus-ring: rgba(96, 165, 250, 0.45) !important;
   --ag-cs-focus-halo: rgba(66, 133, 244, 0.16) !important;
   --ag-cs-composer-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(96, 165, 250, 0.08) !important;
-  --ag-cs-accent: #4285F4 !important;
-  --ag-cs-data-ink: #4285F4 !important;
+  --ag-cs-accent: var(--primary, #4285F4) !important;
+  --ag-cs-data-ink: var(--primary, #4285F4) !important;
   --ag-cs-heat-empty: #1A2234 !important;
   --ag-cs-effort-low: #38BDF8 !important;
   --ag-cs-effort-med: #4285F4 !important;
@@ -1888,9 +1928,9 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   --vscode-sideBar-background: #121722 !important;
   --vscode-panel-background: #0B0E14 !important;
   --vscode-titleBar-activeBackground: #121722 !important;
-  --vscode-button-background: #4285F4 !important;
-  --vscode-button-hoverBackground: #60A5FA !important;
-  --vscode-textLink-foreground: #60A5FA !important;
+  --vscode-button-background: var(--primary, #4285F4) !important;
+  --vscode-button-hoverBackground: color-mix(in srgb, var(--primary, #4285F4) 82%, #ffffff) !important;
+  --vscode-textLink-foreground: color-mix(in srgb, var(--primary, #4285F4) 78%, #ffffff) !important;
 }
 
 /* Heatmap blue -> cyan ramp */
@@ -1898,19 +1938,19 @@ html[data-ag-cs-style] .ag-cs-home-heat-cell {
   background: #1A2234 !important;
 }
 html[data-ag-cs-style] .ag-cs-home-heat-cell[data-level="1"] {
-  background: #1D3557 !important;
+  background: color-mix(in srgb, var(--primary, #4285F4) 24%, #1A2234) !important;
 }
 html[data-ag-cs-style] .ag-cs-home-heat-cell[data-level="2"] {
-  background: #2563EB !important;
+  background: color-mix(in srgb, var(--primary, #4285F4) 44%, #1A2234) !important;
 }
 html[data-ag-cs-style] .ag-cs-home-heat-cell[data-level="3"] {
-  background: #4285F4 !important;
+  background: color-mix(in srgb, var(--primary, #4285F4) 66%, #1A2234) !important;
 }
 html[data-ag-cs-style] .ag-cs-home-heat-cell[data-level="4"] {
-  background: #38BDF8 !important;
+  background: color-mix(in srgb, var(--primary, #4285F4) 84%, #1A2234) !important;
 }
 html[data-ag-cs-style] .ag-cs-home-heat-cell[data-level="5"] {
-  background: #22D3EE !important;
+  background: var(--primary, #4285F4) !important;
 }
 
 /* Hard-disable removed ripple & mascot visuals */
@@ -1936,8 +1976,27 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] #root {
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-shell:not([data-has-browser-hole="true"]),
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:not([data-has-browser-hole="true"]),
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:is([data-ag-cs-in-home="1"], [data-ag-cs-home-sheet="1"]):not([data-has-browser-hole="true"]) {
+  --background: transparent !important;
+  --ag-cs-canvas: transparent !important;
+  background: transparent !important;
   background-color: transparent !important;
   background-image: none !important;
+}
+/* Protect dialogs, settings modal, menus & popovers with opaque surface */
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] :is([role="dialog"], .settings-modal-container, [data-radix-popper-content-wrapper], [role="menu"], [role="listbox"]) {
+  --background: #121722 !important;
+  background-color: #121722 !important;
+}
+/* Center Home greeting & usage stats dashboard card */
+html[data-ag-cs-style][data-ag-cs-home="studio"] :is(.agy-home, .agy-sheet[data-ag-cs-in-home="1"]) [data-testid="home-greeting"] {
+  justify-content: center !important;
+}
+html[data-ag-cs-style][data-ag-cs-home="studio"] .ag-cs-home-panel-seat {
+  align-items: center !important;
+}
+html[data-ag-cs-style][data-ag-cs-home="studio"] .ag-cs-home-panel {
+  margin-left: auto !important;
+  margin-right: auto !important;
 }
 
 /* Keep inner home & conversation wrappers transparent so middle-layer #ag-ambient-stage shines through */
@@ -2020,6 +2079,37 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .ag-cs-home-panel:hover
 }
 body[data-has-browser-hole="true"] #ag-ambient-stage {
   display: none !important;
+}
+#ag-ambient-stage .ag-amb-orb {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+  pointer-events: none;
+}
+#ag-ambient-stage .ag-amb-orb-a {
+  width: 720px;
+  height: 540px;
+  top: -190px;
+  left: 18%;
+  background: radial-gradient(circle, color-mix(in srgb, var(--primary, #4285F4) 26%, transparent) 0%, color-mix(in srgb, var(--primary, #6366F1) 10%, transparent) 46%, transparent 74%);
+  animation: ag-aurora-a 18s ease-in-out infinite alternate;
+}
+#ag-ambient-stage .ag-amb-orb-b {
+  width: 620px;
+  height: 620px;
+  bottom: -220px;
+  right: -90px;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.16) 0%, color-mix(in srgb, var(--primary, #38BDF8) 8%, transparent) 48%, transparent 74%);
+  animation: ag-aurora-b 22s ease-in-out infinite alternate;
+}
+@keyframes ag-aurora-a {
+  0%   { transform: translate3d(-4%, 0%, 0) scale(1); }
+  100% { transform: translate3d(10%, 6%, 0) scale(1.10); }
+}
+@keyframes ag-aurora-b {
+  0%   { transform: translate3d(0%, 0%, 0) scale(1); }
+  100% { transform: translate3d(-8%, -6%, 0) scale(1.12); }
 }
 #ag-particle-canvas {
   position: absolute;
@@ -2457,7 +2547,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             morphProg = makeProgram(
               'attribute vec2 aPos; uniform vec2 uRes; uniform float uScale; uniform vec2 uOffsetPx; varying vec2 vP;' +
               'void main() {' +
-              '  vP = aPos * 1.38;' +
+              '  vP = aPos * 1.48;' +
               '  vec2 clip = (vP * uScale + uOffsetPx) / (uRes * 0.5);' +
               '  gl_Position = vec4(clip.x, clip.y, 0.0, 1.0);' +
               '}',
@@ -2489,23 +2579,23 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  c = mix(c, gBlue, smoothstep(0.82, 0.0, length(q - vec2(0.58, 0.02))) * 0.78);' +
               '  return c;' +
               '}' +
-              'float sdMembrane(vec3 q, float pExp, float peakH, float sigma2, float thick, float spin, float xScale, float yScale) {' +
+              'float sdMembrane(vec3 q, float pExp, float radius, float peakH, float sigma2, float thick, float spin, float xScale, float yScale) {' +
               '  float cs = cos(spin), sn = sin(spin);' +
               '  vec2 r = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);' +
               '  vec2 p2 = vec2(r.x / xScale, r.y / yScale);' +
-              '  float d2 = star2D(p2, pExp, 0.96);' +
+              '  float d2 = star2D(p2, pExp, radius);' +
               '  float zSurf = domeZ(p2, peakH, sigma2) - 0.50 * peakH;' +
               '  float localThick = thick * mix(1.0, 0.58, clamp(length(p2), 0.0, 1.0));' +
               '  float dz = abs(q.z - zSurf) - localThick;' +
               '  vec2 w = vec2(d2 * 0.72, dz);' +
-              '  return length(max(w, 0.0)) + min(max(w.x, w.y), 0.0) - 0.012;' +
+              '  return length(max(w, 0.0)) + min(max(w.x, w.y), 0.0) - 0.036;' +
               '}' +
-              'vec3 membraneGrad(vec3 p, float pExp, float peakH, float sigma2, float thick, float spin, float xScale, float yScale) {' +
+              'vec3 membraneGrad(vec3 p, float pExp, float radius, float peakH, float sigma2, float thick, float spin, float xScale, float yScale) {' +
               '  vec2 e = vec2(0.008, 0.0);' +
               '  return normalize(vec3(' +
-              '    sdMembrane(p + e.xyy, pExp, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.xyy, pExp, peakH, sigma2, thick, spin, xScale, yScale),' +
-              '    sdMembrane(p + e.yxy, pExp, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.yxy, pExp, peakH, sigma2, thick, spin, xScale, yScale),' +
-              '    sdMembrane(p + e.yyx, pExp, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.yyx, pExp, peakH, sigma2, thick, spin, xScale, yScale)' +
+              '    sdMembrane(p + e.xyy, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.xyy, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale),' +
+              '    sdMembrane(p + e.yxy, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.yxy, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale),' +
+              '    sdMembrane(p + e.yyx, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.yyx, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale)' +
               '  ));' +
               '}' +
               'vec3 archColor(vec3 hp, float peakH) {' +
@@ -2551,31 +2641,32 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  }' +
               '  float rise = smoothstep(0.0, 0.55, m);' +
               '  float settle = smoothstep(0.55, 0.90, m);' +
-              '  float pExp = mix(0.56, 0.62, smoothstep(0.0, 0.65, m));' +
-              '  float peakH = mix(0.0, 1.12, rise) - 0.04 * settle;' +
-              '  float sigma2 = mix(0.52, 0.34, rise);' +
-              '  float thick = mix(0.032, 0.082, smoothstep(0.05, 0.45, m));' +
+              '  float pExp = mix(0.56, 0.72, smoothstep(0.0, 0.65, m));' +
+              '  float radius = mix(0.96, 1.26, rise);' +
+              '  float peakH = mix(0.0, 1.76, rise) - 0.02 * settle;' +
+              '  float sigma2 = mix(0.58, 0.44, rise);' +
+              '  float thick = mix(0.045, 0.135, smoothstep(0.05, 0.45, m));' +
               '  float spin = 0.78539816 * smoothstep(0.04, 0.44, m);' +
-              '  float xScale = mix(1.0, 0.86, smoothstep(0.45, 0.90, m));' +
-              '  float yScale = mix(1.0, 0.22, smoothstep(0.46, 0.88, m));' +
+              '  float xScale = mix(1.0, 1.02, smoothstep(0.45, 0.90, m));' +
+              '  float yScale = mix(1.0, 0.24, smoothstep(0.48, 0.88, m));' +
               '  float pitch = 1.52 * smoothstep(0.06, 0.64, m);' +
               '  float yaw = 0.26 * sin(clamp((m - 0.08) / 0.78, 0.0, 1.0) * 3.14159265);' +
-              '  vec3 ro = vec3(vP.x, vP.y, 3.4);' +
+              '  vec3 ro = vec3(vP.x, vP.y, 4.0);' +
               '  vec3 rd = normalize(vec3(vP.x * 0.10, vP.y * 0.10, -1.0));' +
               '  ro = rotY(rotX(ro, pitch), yaw);' +
               '  rd = rotY(rotX(rd, pitch), yaw);' +
               '  float tHit = 0.0; float hit = 0.0;' +
-              '  for (int i = 0; i < 64; i++) {' +
+              '  for (int i = 0; i < 72; i++) {' +
               '    vec3 rp = ro + rd * tHit;' +
-              '    float d = sdMembrane(rp, pExp, peakH, sigma2, thick, spin, xScale, yScale);' +
+              '    float d = sdMembrane(rp, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale);' +
               '    if (d < 0.007) { hit = 1.0; break; }' +
-              '    tHit += max(d * 0.45 * min(xScale, yScale), 0.008);' +
-              '    if (tHit > 6.4) break;' +
+              '    tHit += max(d * 0.55 * min(xScale, yScale), 0.008);' +
+              '    if (tHit > 7.5) break;' +
               '  }' +
               '  vec4 outCol = vec4(0.0);' +
               '  if (hit > 0.5) {' +
               '    vec3 hp = ro + rd * tHit;' +
-              '    vec3 N = membraneGrad(hp, pExp, peakH, sigma2, thick, spin, xScale, yScale);' +
+              '    vec3 N = membraneGrad(hp, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale);' +
               '    vec3 L = normalize(vec3(-0.30, 0.52, 0.80));' +
               '    float hNorm = clamp((hp.z + 0.50 * peakH) / max(peakH, 0.001), 0.0, 1.0);' +
               '    float diff = 0.80 + 0.20 * clamp(dot(N, L), 0.0, 1.0);' +
@@ -3151,11 +3242,11 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             }
 
             if (t >= 2.80 && !launchStarted && !hideLogo) {
-              const bloomFill = t >= 4.25 ? 1.0 : easeInOutSine((t - 2.80) / 0.52);
-              const fillIn = t >= 4.25 ? 1.0 : easeInOutSine((t - 2.80) / 0.46);
-              const starGlint = t >= 2.88 && t <= 3.30 ? Math.sin(((t - 2.88) / 0.42) * Math.PI) * 0.72 : 0.0;
-              const morph = t >= 4.25 ? 1.0 : (t >= 3.05 ? easeInOutSine((t - 3.05) / 1.20) : 0.0);
-              const morphGlint = t >= 3.05 && t <= 4.25 ? Math.sin(morph * Math.PI) * 0.30 : 0.0;
+              const bloomFill = t >= 4.45 ? 1.0 : easeInOutSine((t - 2.80) / 0.52);
+              const fillIn = t >= 4.45 ? 1.0 : easeInOutSine((t - 2.80) / 0.46);
+              const starGlint = t >= 2.88 && t <= 3.26 ? Math.sin(((t - 2.88) / 0.38) * Math.PI) * 0.72 : 0.0;
+              const morph = t >= 4.45 ? 1.0 : (t >= 3.00 ? easeInOutSine((t - 3.00) / 1.45) : 0.0);
+              const morphGlint = t >= 3.00 && t <= 4.45 ? Math.sin(morph * Math.PI) * 0.30 : 0.0;
               const glint = Math.max(starGlint, morphGlint);
 
               // Subtle idle breathing: scale 1.0 <-> 1.03 + periodic diagonal sheen sweep

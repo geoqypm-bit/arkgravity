@@ -4,6 +4,11 @@
 
 ## 本版更新内容
 
+- **2043016 1:1 比例 3D 曲面膜开屏、动态极光+粒子跟随主题强调色、首页居中与彻底透明放通**：
+  - 开屏 `sdMembrane` 放大至与官方 `uArchTex` 1:1 匹配（`peakH = 1.76`、`radius: 0.96 → 1.26`、`pExp: 0.56 → 0.72`、`thick = 0.135`、边缘圆角 `0.036`、`72` 步安全步进），变形时长延长至 `1.45s`（`t: 3.00 → 4.45`）更丝滑清晰。
+  - **彻底遵循系统设置强调色 (`--primary`)**：解除 `html` 上对 `--primary` 与 `--background` 的硬编码覆盖，`--ag-cs-accent`、热力图、`编排 •` 激活态、光束热力条、动态极光球与 120fps 粒子色盘全部实时读取并跟随 `--primary`（`MutationObserver` 监听主题切换自动刷新）。
+  - 在 `.agy-shell` / `.agy-sheet` 作用域下将 `--background: transparent !important` 彻底放通，同时保护设置弹窗/对话框/菜单/下拉列表保持不透明 `#121722`；中间层 `#ag-ambient-stage` 同时承载 **双轨动态极光渐变 + 120fps 交互粒子连线尾迹**。
+  - 首页欢迎标题与用量统计卡片改为水平居中对齐。
 - **2043015 修复 `sdMembrane` 倒置与中段消失帧、透出中间层 120fps 粒子画布**：
   - 修复开屏 `morphProg` 中 `rotX(-pitch)` 导致的倒置（改为 `rotX(+pitch)` 并对穹顶 `z` 坐标垂直居中），同时将 `yScale` 下限抬高至 `0.22`、改用 **64 步 Lipschitz 安全步进**（`0.45 * min(xScale, yScale)`），并通过 CPU 逐帧射线校验确认红顶黄肩蓝脚朝上且无消失帧。
   - 放通 `.bg-background` / `main.bg-background` / `[data-testid="sidebar-split"]` / `[data-testid="aux-pane-split"]` / `.agy-inset-shell` 等中间层宿主容器为透明（保留侧栏、输入框、气泡、统计卡片与弹窗不透明），使 `#ag-ambient-stage` 中间层 120fps 粒子画布在首页与对话页完整透出；同步提升粒子亮度与连线清晰度（82 颗粒子、连线 alpha `0.34`、尾迹 alpha `0.78`）。
