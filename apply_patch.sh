@@ -21,6 +21,8 @@ while [[ $# -gt 0 ]]; do
       VERSION_NAME="$2"; shift 2 ;;
     --version-code)
       VERSION_CODE="$2"; shift 2 ;;
+    --bundle-name)
+      EXTRA_ARGS+=("--bundle-name" "$2"); shift 2 ;;
     --extra-perms)
       EXTRA_ARGS+=("--extra-perms"); shift ;;
     --*)

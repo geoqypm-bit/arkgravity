@@ -18,6 +18,10 @@ const HARMONY_ENTRY = 'resources/resfile/resources/app/harmony.cjs';
 const LS_BIN_ENTRY = 'libs/arm64-v8a/agy.bin';
 const MODULE_JSON_ENTRY = 'module.json';
 const PACK_INFO_ENTRY = 'pack.info';
+const ABC_ENTRY = 'ets/modules.abc';
+const ORIG_BUNDLE_NAME = 'com.example.antigravityhmpc';
+const DEFAULT_BUNDLE_NAME = 'com.geohaprr.arkgravityohos';
+const BUNDLE_NAME_RE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*){2,}$/;
 const STUDIO_CSS = 'ag-claude-studio.css';
 const STUDIO_JS = 'ag-claude-studio.js';
 const COPY_CHUNK = 4 * 1024 * 1024;
@@ -39,6 +43,43 @@ function crc32(buf) {
     c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
   }
   return (c ^ 0xffffffff) >>> 0;
+}
+
+function adler32(buf, startOffset = 0) {
+  let s1 = 1;
+  let s2 = 0;
+  const MOD = 65521;
+  for (let i = startOffset; i < buf.length; i += 1) {
+    s1 = (s1 + buf[i]) % MOD;
+    s2 = (s2 + s1) % MOD;
+  }
+  return ((s2 << 16) | s1) >>> 0;
+}
+
+function patchModulesAbc(abcBuf, oldBundle, newBundle) {
+  const magic = abcBuf.subarray(0, 8).toString('hex');
+  if (magic !== '50414e4441000000') {
+    throw new Error(`Unexpected ets/modules.abc magic: ${magic}`);
+  }
+  const oldBytes = Buffer.from(oldBundle, 'utf8');
+  const newBytes = Buffer.from(newBundle, 'utf8');
+  if (oldBytes.length !== newBytes.length) {
+    throw new Error(`bundleName byte length mismatch: ${oldBytes.length} vs ${newBytes.length}`);
+  }
+  const out = Buffer.from(abcBuf);
+  let count = 0;
+  let idx = 0;
+  while ((idx = out.indexOf(oldBytes, idx)) >= 0) {
+    newBytes.copy(out, idx);
+    count += 1;
+    idx += newBytes.length;
+  }
+  if (count <= 0) {
+    throw new Error(`No occurrences of ${oldBundle} found in ets/modules.abc`);
+  }
+  const checksum = adler32(out, 12);
+  out.writeUInt32LE(checksum, 8);
+  return { buf: out, count, checksum };
 }
 
 function findEocd(fd, fileSize) {
@@ -342,6 +383,7 @@ function main() {
   let extractArgs = null;
   let versionName = '2.43.1';
   let versionCode = 2043003;
+  let bundleName = DEFAULT_BUNDLE_NAME;
   let replaceLsPath = null;
   let replaceHubPath = null;
 
@@ -363,6 +405,8 @@ function main() {
       if (!Number.isInteger(versionCode) || versionCode <= 0) {
         throw new Error(`Invalid --version-code: ${args[i]}`);
       }
+    } else if (arg === '--bundle-name' && args[i + 1]) {
+      bundleName = args[++i];
     } else if (arg === '--replace-ls' && args[i + 1]) {
       replaceLsPath = path.resolve(args[++i]);
     } else if (arg === '--replace-hub' && args[i + 1]) {
@@ -370,6 +414,15 @@ function main() {
     } else if (arg === '--extra-perms') {
       extraPerms = true;
     }
+  }
+
+  if (!BUNDLE_NAME_RE.test(bundleName)) {
+    throw new Error(`Invalid HarmonyOS bundleName: ${bundleName}`);
+  }
+  if (bundleName !== ORIG_BUNDLE_NAME && Buffer.byteLength(bundleName, 'utf8') !== Buffer.byteLength(ORIG_BUNDLE_NAME, 'utf8')) {
+    throw new Error(
+      `--bundle-name must be exact ${Buffer.byteLength(ORIG_BUNDLE_NAME, 'utf8')} bytes to keep ets/modules.abc offsets intact (got ${Buffer.byteLength(bundleName, 'utf8')})`
+    );
   }
 
   if (extractArgs && extractArgs[0]) {
@@ -501,6 +554,7 @@ function main() {
     fs.readSync(inFd, origModuleJsonBuf, 0, moduleJsonEntry.compSize, moduleJsonEntry.dataOffset);
     const moduleDoc = JSON.parse(origModuleJsonBuf.toString('utf8'));
     if (moduleDoc && moduleDoc.app) {
+      moduleDoc.app.bundleName = bundleName;
       moduleDoc.app.versionName = versionName;
       moduleDoc.app.versionCode = versionCode;
     }
@@ -538,13 +592,27 @@ function main() {
       const origPackInfoBuf = Buffer.allocUnsafe(packInfoEntry.compSize);
       fs.readSync(inFd, origPackInfoBuf, 0, packInfoEntry.compSize, packInfoEntry.dataOffset);
       const packDoc = JSON.parse(origPackInfoBuf.toString('utf8'));
-      if (packDoc?.summary?.app?.version) {
-        packDoc.summary.app.version.code = versionCode;
-        packDoc.summary.app.version.name = versionName;
+      if (packDoc?.summary?.app) {
+        packDoc.summary.app.bundleName = bundleName;
+        if (packDoc.summary.app.version) {
+          packDoc.summary.app.version.code = versionCode;
+          packDoc.summary.app.version.name = versionName;
+        }
       }
       const buf = Buffer.from(JSON.stringify(packDoc), 'utf8');
       patchedPackInfo = { buf, crc: crc32(buf) };
-      console.log(`Will patch ${PACK_INFO_ENTRY} (${origPackInfoBuf.length} -> ${buf.length} bytes, version=${versionName}/${versionCode})`);
+      console.log(`Will patch ${PACK_INFO_ENTRY} (${origPackInfoBuf.length} -> ${buf.length} bytes, bundle=${bundleName}, version=${versionName}/${versionCode})`);
+    }
+
+    let patchedAbc = null;
+    if (bundleName !== ORIG_BUNDLE_NAME) {
+      const abcEntry = hapEntries.find((e) => e.name === ABC_ENTRY);
+      if (!abcEntry) throw new Error(`${ABC_ENTRY} not found in ${inputHap}`);
+      const origAbcBuf = Buffer.allocUnsafe(abcEntry.compSize);
+      fs.readSync(inFd, origAbcBuf, 0, abcEntry.compSize, abcEntry.dataOffset);
+      const res = patchModulesAbc(origAbcBuf, ORIG_BUNDLE_NAME, bundleName);
+      patchedAbc = { buf: res.buf, crc: crc32(res.buf) };
+      console.log(`Will patch ${ABC_ENTRY} (${res.count} refs: ${ORIG_BUNDLE_NAME} -> ${bundleName}, adler32=0x${res.checksum.toString(16)})`);
     }
 
     const { buf: newHubBuf, entryCount: newHubEntries } = buildPatchedHubZip(
@@ -566,6 +634,7 @@ function main() {
     replacements.set(HUB_ENTRY, { buf: newHubBuf, crc: newHubCrc });
     replacements.set(MODULE_JSON_ENTRY, { buf: patchedModuleJsonBuf, crc: patchedModuleJsonCrc });
     if (patchedPackInfo) replacements.set(PACK_INFO_ENTRY, patchedPackInfo);
+    if (patchedAbc) replacements.set(ABC_ENTRY, patchedAbc);
     if (patchedUtils) replacements.set(UTILS_ENTRY, patchedUtils);
     if (patchedToolEnv) replacements.set(TOOL_ENV_ENTRY, patchedToolEnv);
     if (patchedPaths) replacements.set(PATHS_ENTRY, patchedPaths);

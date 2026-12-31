@@ -10,7 +10,7 @@
 - **Claude Studio UI 与窗口体验**：深色中性主题、彻底隐藏顶部冗余菜单栏（禁用 `Alt` 呼出，保留全部快捷键）、`ohos.ability.window.isMaximize: true` 首帧全屏冷启动与原生窗口记忆修复。
 - **运行环境增强**：`tool-env.cjs` 自动注入 `--jitless` 至 `NODE_OPTIONS`。
 - **应用内更新检查**：非阻塞后台检查 `geoqypm-bit/arkgravity` 最新 Releases（建议每月 1~2 次跟进稳定版）。
-- **品牌避嫌重命名**：窗口标题、页面标题、侧栏品牌文案与发行包名统一为 **ArkGravity**（底层 `bundleName` 保持 `com.example.antigravityhmpc` 以兼容 `ets/modules.abc` 并支持平滑覆盖升级）。
+- **品牌避嫌重命名**：窗口标题、页面标题、侧栏品牌文案、发行包名与独立 `bundleName` 统一为 **ArkGravity**（`com.geohaprr.arkgravityohos`，通过等长替换 `module.json`、`pack.info` 及 `ets/modules.abc` 全部 277 处引用并重算 Panda Adler32 校验和，可与旧版 `com.example.antigravityhmpc` 共存安装）。
 
 ## DevBox MCP 接入指南
 
