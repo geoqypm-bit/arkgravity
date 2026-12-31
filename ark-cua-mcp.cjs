@@ -269,6 +269,31 @@ const TOOLS = [
   },
 ];
 
+let inputAuthorized = false;
+
+async function ensureInputAuthorized() {
+  if (inputAuthorized) return { ok: true };
+  try {
+    const info = await runCua(['info'], 5000);
+    if (info && info.ok !== false && info.injectionStatus === 'AUTHORIZED') {
+      inputAuthorized = true;
+      return { ok: true };
+    }
+  } catch {
+    // Fall through to request-auth attempt
+  }
+  const auth = await runCua(['request-auth', '15000'], 20000);
+  if (auth && auth.ok !== false && auth.status === 'AUTHORIZED') {
+    inputAuthorized = true;
+    return { ok: true };
+  }
+  return {
+    ok: false,
+    error: auth?.error || `Input injection not authorized (status=${auth?.status || 'UNKNOWN'})`,
+    status: auth?.status || 'UNKNOWN',
+  };
+}
+
 async function callTool(name, args = {}) {
   switch (name) {
     case 'computer_screen_info': {
@@ -331,22 +356,36 @@ async function callTool(name, args = {}) {
       return { content, isError: false };
     }
     case 'computer_click': {
+      const auth = await ensureInputAuthorized();
+      if (!auth.ok) {
+        return { content: [{ type: 'text', text: JSON.stringify(auth) }], isError: true };
+      }
       const c = await resolveCoords(args.x, args.y, args.coordSpace);
       const btn = args.button || 'left';
       const count = Number.isInteger(args.count) ? args.count : 1;
       const cmdArgs = ['click', String(c.x), String(c.y), btn, String(count)];
       if (c.physical) cmdArgs.push('--physical');
       const res = await runCua(cmdArgs, 10000);
+      if (res.ok === false) inputAuthorized = false;
       return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
     }
     case 'computer_move': {
+      const auth = await ensureInputAuthorized();
+      if (!auth.ok) {
+        return { content: [{ type: 'text', text: JSON.stringify(auth) }], isError: true };
+      }
       const c = await resolveCoords(args.x, args.y, args.coordSpace);
       const cmdArgs = ['move', String(c.x), String(c.y)];
       if (c.physical) cmdArgs.push('--physical');
       const res = await runCua(cmdArgs, 5000);
+      if (res.ok === false) inputAuthorized = false;
       return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
     }
     case 'computer_drag': {
+      const auth = await ensureInputAuthorized();
+      if (!auth.ok) {
+        return { content: [{ type: 'text', text: JSON.stringify(auth) }], isError: true };
+      }
       const p1 = await resolveCoords(args.x1, args.y1, args.coordSpace);
       const p2 = await resolveCoords(args.x2, args.y2, args.coordSpace);
       const steps = Number.isInteger(args.steps) ? args.steps : 12;
@@ -354,22 +393,38 @@ async function callTool(name, args = {}) {
       const cmdArgs = ['drag', String(p1.x), String(p1.y), String(p2.x), String(p2.y), String(steps), String(dur)];
       if (p1.physical) cmdArgs.push('--physical');
       const res = await runCua(cmdArgs, Math.max(10000, dur + 5000));
+      if (res.ok === false) inputAuthorized = false;
       return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
     }
     case 'computer_scroll': {
+      const auth = await ensureInputAuthorized();
+      if (!auth.ok) {
+        return { content: [{ type: 'text', text: JSON.stringify(auth) }], isError: true };
+      }
       const c = await resolveCoords(args.x, args.y, args.coordSpace);
       const axis = args.axis === 'horizontal' ? 'horizontal' : 'vertical';
       const cmdArgs = ['scroll', String(c.x), String(c.y), String(args.delta), axis];
       if (c.physical) cmdArgs.push('--physical');
       const res = await runCua(cmdArgs, 5000);
+      if (res.ok === false) inputAuthorized = false;
       return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
     }
     case 'computer_key': {
+      const auth = await ensureInputAuthorized();
+      if (!auth.ok) {
+        return { content: [{ type: 'text', text: JSON.stringify(auth) }], isError: true };
+      }
       const res = await runCua(['key', String(args.combo || '')], 5000);
+      if (res.ok === false) inputAuthorized = false;
       return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
     }
     case 'computer_type': {
+      const auth = await ensureInputAuthorized();
+      if (!auth.ok) {
+        return { content: [{ type: 'text', text: JSON.stringify(auth) }], isError: true };
+      }
       const res = await runCua(['type', String(args.text || '')], 20000);
+      if (res.ok === false) inputAuthorized = false;
       return { content: [{ type: 'text', text: JSON.stringify(res) }], isError: res.ok === false };
     }
     default:

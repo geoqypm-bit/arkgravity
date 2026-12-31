@@ -1664,37 +1664,45 @@ html[data-ag-cs-style] .ag-cs-crab-hat-burst {
 }
 
 /* === Antigravity (AGY) Deep Space Orbital Canvas Backdrop === */
-html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-shell:not([data-has-browser-hole="true"]) {
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-shell:not([data-has-browser-hole="true"]),
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:not([data-has-browser-hole="true"]) {
   background-color: #090C12 !important;
   background-image:
-    radial-gradient(ellipse 72% 48% at 52% -6%, rgba(66, 133, 244, 0.13) 0%, rgba(99, 102, 241, 0.05) 42%, transparent 74%),
-    radial-gradient(circle 540px at 94% 96%, rgba(34, 211, 238, 0.07) 0%, transparent 66%),
-    radial-gradient(circle 520px at 6% 90%, rgba(99, 102, 241, 0.055) 0%, transparent 64%),
-    radial-gradient(rgba(148, 185, 255, 0.075) 1px, transparent 1px) !important;
-  background-size: 100% 100%, 100% 100%, 100% 100%, 28px 28px !important;
-  background-position: 0 0, 0 0, 0 0, 14px 14px !important;
+    radial-gradient(ellipse 76% 52% at 52% -4%, rgba(66, 133, 244, 0.18) 0%, rgba(99, 102, 241, 0.08) 42%, transparent 74%),
+    radial-gradient(circle 560px at 94% 96%, rgba(34, 211, 238, 0.10) 0%, transparent 66%),
+    radial-gradient(circle 540px at 6% 90%, rgba(139, 92, 246, 0.08) 0%, transparent 64%),
+    radial-gradient(rgba(148, 185, 255, 0.12) 1px, transparent 1px) !important;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 26px 26px !important;
+  background-position: 0 0, 0 0, 0 0, 13px 13px !important;
 }
 
-html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet[data-ag-cs-home-sheet="1"]:not([data-has-browser-hole="true"]) {
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:is([data-ag-cs-in-home="1"], [data-ag-cs-home-sheet="1"]):not([data-has-browser-hole="true"]) {
   background-color: #090C12 !important;
   background-image:
-    radial-gradient(circle 420px at 50% 42%, transparent calc(100% - 1.5px), rgba(96, 165, 250, 0.085) calc(100% - 1px), rgba(96, 165, 250, 0.085) 100%, transparent calc(100% + 1px)),
-    radial-gradient(circle 640px at 50% 42%, transparent calc(100% - 1.5px), rgba(129, 140, 248, 0.05) calc(100% - 1px), rgba(129, 140, 248, 0.05) 100%, transparent calc(100% + 1px)),
-    radial-gradient(ellipse 68% 46% at 50% 12%, rgba(66, 133, 244, 0.16) 0%, rgba(99, 102, 241, 0.065) 42%, transparent 74%),
-    radial-gradient(circle 480px at 88% 88%, rgba(34, 211, 238, 0.075) 0%, transparent 66%),
-    radial-gradient(rgba(148, 185, 255, 0.085) 1px, transparent 1px) !important;
-  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 28px 28px !important;
-  background-position: 0 0, 0 0, 0 0, 0 0, 14px 14px !important;
+    radial-gradient(circle 380px at 50% 42%, transparent calc(100% - 1.5px), rgba(96, 165, 250, 0.13) calc(100% - 1px), rgba(96, 165, 250, 0.13) 100%, transparent calc(100% + 1px)),
+    radial-gradient(circle 600px at 50% 42%, transparent calc(100% - 1.5px), rgba(129, 140, 248, 0.08) calc(100% - 1px), rgba(129, 140, 248, 0.08) 100%, transparent calc(100% + 1px)),
+    radial-gradient(ellipse 72% 48% at 50% 10%, rgba(66, 133, 244, 0.22) 0%, rgba(99, 102, 241, 0.10) 42%, transparent 74%),
+    radial-gradient(circle 500px at 88% 88%, rgba(34, 211, 238, 0.10) 0%, transparent 66%),
+    radial-gradient(rgba(148, 185, 255, 0.13) 1px, transparent 1px) !important;
+  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 26px 26px !important;
+  background-position: 0 0, 0 0, 0 0, 0 0, 13px 13px !important;
+}
+
+/* Keep inner home & conversation wrappers transparent so .agy-sheet orbital canvas shines through */
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-home,
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] [data-testid="conversation-view"] {
+  background: transparent !important;
+  background-color: transparent !important;
 }
 
 /* Elevated frosted glass card for Home usage stats & 120Hz smooth micro-transitions */
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .ag-cs-home-panel {
-  background: rgba(18, 24, 38, 0.74) !important;
-  backdrop-filter: blur(16px) saturate(135%) !important;
-  -webkit-backdrop-filter: blur(16px) saturate(135%) !important;
-  border: 1px solid rgba(147, 197, 253, 0.14) !important;
+  background: rgba(18, 24, 38, 0.72) !important;
+  backdrop-filter: blur(18px) saturate(140%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(140%) !important;
+  border: 1px solid rgba(147, 197, 253, 0.16) !important;
   box-shadow:
-    inset 0 1px 0 rgba(191, 219, 254, 0.10),
+    inset 0 1px 0 rgba(191, 219, 254, 0.12),
     0 18px 42px -14px rgba(0, 0, 0, 0.58) !important;
   transition: transform 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
     border-color 180ms cubic-bezier(0.2, 0.8, 0.2, 1),
@@ -2099,41 +2107,41 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               'attribute vec2 aStarPos; attribute vec2 aArchPos; attribute vec2 aUV;' +
               'uniform vec2 uRes; uniform float uScale; uniform float uMorph; uniform vec2 uOffsetPx;' +
               'varying vec2 vPosN; varying vec2 vStarOrig; varying vec3 vNormal; varying float vEdge; varying float vShadeAmt; varying float vHeight;' +
-              'vec3 evalTent(vec2 sp, float roll, float pitch, float yaw, float tentAmt) {' +
+              'vec3 rot3(vec3 p, float roll, float pitch, float yaw) {' +
               '  float cr = cos(roll), sr = sin(roll);' +
-              '  vec2 p = vec2(sp.x * cr - sp.y * sr, sp.x * sr + sp.y * cr);' +
-              '  float r2 = dot(p, p);' +
-              '  float dome = exp(-r2 * 2.9);' +
-              '  float z = (dome * 1.18 - 0.24 - clamp(r2, 0.0, 1.0) * 0.16) * tentAmt;' +
-              '  p *= mix(1.0, 0.92 + 0.14 * dome, tentAmt);' +
+              '  vec3 r1 = vec3(p.x * cr - p.y * sr, p.x * sr + p.y * cr, p.z);' +
               '  float cp = cos(pitch), sp_ = sin(pitch);' +
-              '  float y1 = p.y * cp + z * sp_;' +
-              '  float z1 = -p.y * sp_ + z * cp;' +
+              '  vec3 r2 = vec3(r1.x, r1.y * cp + r1.z * sp_, -r1.y * sp_ + r1.z * cp);' +
               '  float cy = cos(yaw), sy = sin(yaw);' +
-              '  float x2 = p.x * cy + z1 * sy;' +
-              '  float z2 = -p.x * sy + z1 * cy;' +
-              '  return vec3(x2, y1, z2);' +
+              '  return vec3(r2.x * cy + r2.z * sy, r2.y, -r2.x * sy + r2.z * cy);' +
               '}' +
               'void main() {' +
               '  vEdge = aUV.y; vStarOrig = aStarPos;' +
-              '  float tentAmt = smoothstep(0.0, 0.40, uMorph);' +
-              '  float roll = -0.7854 * smoothstep(0.0, 0.56, uMorph);' +
-              '  float pitch = 1.34 * smoothstep(0.08, 0.64, uMorph);' +
-              '  float yaw = 0.28 * sin(clamp(uMorph / 0.88, 0.0, 1.0) * 3.14159265);' +
-              '  float archBlend = smoothstep(0.46, 1.0, uMorph);' +
-              '  vec3 p0 = evalTent(aStarPos, roll, pitch, yaw, tentAmt);' +
-              '  float eps = 0.015;' +
-              '  vec3 px = evalTent(aStarPos + vec2(eps, 0.0), roll, pitch, yaw, tentAmt);' +
-              '  vec3 py = evalTent(aStarPos + vec2(0.0, eps), roll, pitch, yaw, tentAmt);' +
-              '  vec3 nTent = normalize(cross(px - p0, py - p0));' +
-              '  if (nTent.z < 0.0) nTent = -nTent;' +
-              '  vec3 finalP = mix(p0, vec3(aArchPos, 0.0), archBlend);' +
-              '  vec3 finalN = normalize(mix(nTent, vec3(0.0, 0.0, 1.0), archBlend));' +
-              '  float persp = 4.2 / max(1.5, 4.2 - finalP.z * 0.95);' +
-              '  vec2 proj2d = finalP.xy * persp;' +
-              '  vPosN = proj2d; vNormal = finalN; vShadeAmt = tentAmt * (1.0 - archBlend); vHeight = finalP.y;' +
+              '  float m = clamp(uMorph, 0.0, 1.0);' +
+              '  float env = sin(m * 3.14159265);' +
+              '  vec2 p2 = mix(aStarPos, aArchPos, m);' +
+              '  float archPull = (1.0 - aUV.x * aUV.x) * (aUV.y < 0.0 ? 0.14 : 0.06) * env;' +
+              '  p2.y += archPull;' +
+              '  p2.x *= 1.0 + 0.06 * env * (1.0 - 0.5 * aUV.y);' +
+              '  float r2 = dot(p2, p2);' +
+              '  float gExp = exp(-r2 * 2.2);' +
+              '  float dome = gExp * 0.62 + (1.0 - abs(aUV.x)) * 0.22 * (0.5 + 0.5 * aUV.y);' +
+              '  float z = (dome - 0.16) * env;' +
+              '  float roll = -0.12 * env;' +
+              '  float pitch = 0.44 * env;' +
+              '  float yaw = 0.18 * env;' +
+              '  vec3 pos3d = rot3(vec3(p2, z), roll, pitch, yaw);' +
+              '  float dzdx = -4.4 * p2.x * gExp * 0.62 * env;' +
+              '  float dzdy = -4.4 * p2.y * gExp * 0.62 * env;' +
+              '  vec3 nLocal = normalize(vec3(-dzdx, -dzdy, 1.0));' +
+              '  vec3 nRot = rot3(nLocal, roll, pitch, yaw);' +
+              '  if (nRot.z < 0.0) nRot = -nRot;' +
+              '  vec3 finalN = normalize(mix(vec3(0.0, 0.0, 1.0), nRot, env));' +
+              '  float persp = 4.5 / max(1.8, 4.5 - pos3d.z * 0.85);' +
+              '  vec2 proj2d = pos3d.xy * persp;' +
+              '  vPosN = proj2d; vNormal = finalN; vShadeAmt = env; vHeight = pos3d.y;' +
               '  vec2 clip = (proj2d * uScale + uOffsetPx) / (uRes * 0.5);' +
-              '  gl_Position = vec4(clip.x, clip.y, clamp(-finalP.z * 0.35, -0.95, 0.95), 1.0);' +
+              '  gl_Position = vec4(clip.x, clip.y, clamp(-pos3d.z * 0.35, -0.95, 0.95), 1.0);' +
               '}',
               'precision highp float;' +
               'varying vec2 vPosN; varying vec2 vStarOrig; varying vec3 vNormal; varying float vEdge; varying float vShadeAmt; varying float vHeight;' +

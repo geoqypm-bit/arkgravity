@@ -4,6 +4,10 @@
 
 ## 本版更新内容
 
+- **2043009 精细打磨：零扭曲 3D 液态枕面开屏、双页深空轨道背景直显与 CUA 自动鉴权**：
+  - 开屏 `morphProg` 改用 **零扭曲 3D 液态枕面塑形**（去掉 `-45°` 旋转交叉，消除蛛腿/左脚凹口），解析法线打光 + 柔和 `+Z` 浮雕与 `pitch`/`yaw`/`roll` 微倾，起止帧严格对齐原版 Gemini 四角星与 Antigravity A 标。
+  - 修复 `.agy-sheet` 覆盖层遮住 `.agy-shell` 的问题，将 **AGY 深空轨道背景**（钴蓝极光 + 青色反重力微光 + `26px` 精密微点阵）直接施加到 `.agy-shell` 与 `.agy-sheet`，首页叠加双层同心轨道环与毛玻璃统计卡片，严格保留 `[data-has-browser-hole="true"]` 透空。
+  - `dist/ark-cua-mcp.cjs` 新增 `ensureInputAuthorized()` 自动鉴权缓存：执行点击/移动/拖拽/滚动/按键/输入前自动检测并按需唤起 `OH_Input_RequestInjection`。
 - **GPU 硬件加速、原生 120Hz 高刷适配与 AGY 深空轨道背景（`2043008`）**：
   - 在 `harmony.cjs` 启动早期（`main.js` 之前）注入 5 项安全 GPU 加速开关（`enable-gpu-rasterization`、`enable-zero-copy`、`enable-accelerated-2d-canvas`、`ignore-gpu-blocklist`、`enable-smooth-scrolling`），保留鸿蒙原生 120Hz VSync 与 EGL/GLES 后端。
   - 开屏 WebGL2 渲染器升级至原生高刷 `dt` 锁帧（`smoothDt = 1 / 120` + 首帧自适应 `60/90/120/144Hz`）并提升分辨率上限至 `2400px` / `dprCap = 2.0`，匹配 2880×1920（`1.75x`）锐利显示。
@@ -26,7 +30,7 @@
   - `dist/ark-ohos-bridge.cjs`（10 个限权 `ark:*` IPC 通道）+ `session.defaultSession` 音视频/剪贴板/屏幕捕获放行（保留 File System Access 默认检查）。
   - 应用内 **「鸿蒙能力」** 中心整合：全盘/桌面/文档/下载/麦克风/摄像头/屏幕捕获/剪贴板实时探针、打开系统设置、重新授权项目文件夹、一键截屏并复制剪贴板（支持 `desktopCapturer` → `ark-cua` 自动降级）、长任务防休眠开关、DevBox MCP 与海泰浏览器 CDP 一键接入。
 - **鸿蒙 PC 全量 18 项权限默认开启**：覆盖全盘文件、桌面/文档/下载、持久化授权、剪贴板、截屏、辅助操作（`CONTROL_DEVICE`）、麦克风、摄像头、蓝牙、Wi-Fi 与后台保活；`resources.index` 严格对齐 RestoolV2 无尾随 NUL 格式。
-- **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043008`（可平滑覆盖 `2043003` / `2043004` / `2043005` / `2043006` / `2043007`）。
+- **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043009`（可平滑覆盖 `2043003`–`2043008`）。
 
 ## 启用本机电脑控制（CUA）
 
