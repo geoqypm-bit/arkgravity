@@ -1,0 +1,2879 @@
+#!/usr/bin/env python3
+"""Unified patcher for Antigravity .hap: static agy-claude-studio UI + 4-act periodic splash.
+
+Usage:
+    python3 patch_full.py <input.hap>
+"""
+
+import os
+import re
+import sys
+
+
+def _to_json(val) -> str:
+    """Pure-Python JSON serializer (avoids C-extension imports in restricted runtimes)."""
+    if val is None:
+        return "null"
+    if isinstance(val, bool):
+        return "true" if val else "false"
+    if isinstance(val, (int, float)):
+        return str(val)
+    if isinstance(val, str):
+        escaped = (
+            val.replace("\\", "\\\\")
+            .replace('"', '\\"')
+            .replace("\b", "\\b")
+            .replace("\f", "\\f")
+            .replace("\n", "\\n")
+            .replace("\r", "\\r")
+            .replace("\t", "\\t")
+        )
+        return f'"{escaped}"'
+    if isinstance(val, (list, tuple)):
+        return "[" + ",".join(_to_json(x) for x in val) + "]"
+    if isinstance(val, dict):
+        return "{" + ",".join(f"{_to_json(str(k))}:{_to_json(v)}" for k, v in val.items()) + "}"
+    raise TypeError(f"Unsupported type for JSON serialization: {type(val).__name__}")
+
+PREFERRED_HUB_PATH = "resources/resfile/resources/app/hub.zip"
+PLUS_REPO = os.environ.get("AG_PLUS_REPO", "geoqypm-bit/antigravity-ohos-orbit")
+PLUS_VERSION = os.environ.get("AG_PLUS_VERSION", "2.43.1")
+COPY_CHUNK_SIZE = 4 * 1024 * 1024
+STUDIO_CSS_NAME = "ag-claude-studio.css"
+STUDIO_JS_NAME = "ag-claude-studio.js"
+SETTING_BINDING = "__agClaudeStudioSetting"
+RENDERER_DEFAULTS_MARKER = "/*__AG_CS_RENDERER_DEFAULTS__*/ null"
+
+STYLE_PARTS = (
+    "style.css",
+    "styles/shell-and-home.css",
+    "styles/composer.css",
+    "styles/mascot-and-conversation.css",
+    "styles/left-sidebar.css",
+    "styles/settings.css",
+    "styles/token-hud.css",
+    "styles/effort-and-caret.css",
+    "styles/periodic-selector.css",
+    "styles/glass.css",
+    "styles/chat-tools.css",
+    "styles/dock.css",
+    "styles/thought-translation.css",
+    "styles/quota.css",
+    "styles/stream-steps-and-fork.css",
+)
+
+RUNTIME_PARTS = (
+    "i18n-locales.js",
+    "i18n-core.js",
+    "sidecar-core.js",
+    "usage-core.js",
+    "mascot-core.js",
+    "corner-dots-core.js",
+    "effort-core.js",
+    "periodic-core.js",
+    "quota-retry-core.js",
+    "stream-steps-core.js",
+    "fork-core.js",
+    "runtime/theme.js",
+    "runtime/host-and-home.js",
+    "runtime/composer-hud.js",
+    "runtime/context-inspector.js",
+    "runtime/mascot-and-badges.js",
+    "runtime/effort.js",
+    "runtime/periodic-selector.js",
+    "runtime/caret-and-footer.js",
+    "runtime/dock.js",
+    "runtime/left-sidebar.js",
+    "runtime/composer-layout.js",
+    "runtime/page-translation.js",
+    "runtime/thought-translation.js",
+    "runtime/quota-retry.js",
+    "runtime/stream-steps.js",
+    "runtime/chat-actions.js",
+    "runtime/script-output.js",
+    "ui-runtime.js",
+)
+
+STATIC_BASE_CONFIG = {
+    "language": "zh-CN",
+    "hostUiTranslation": True,
+    "translationDepth": "full",
+    "palette": "claude-dark",
+    "paletteFollowSystem": False,
+    "glassEffect": True,
+    "sidebarGlassOpacity": 0,
+    "chatFontFamily": "",
+    "codeFontFamily": "",
+    "homeLayout": "studio",
+    "homeRipple": False,
+    "composerRestyle": True,
+    "stepTimelineStyle": "card",
+    "workedForSummary": True,
+    "mascot": "off",
+    "workingDots": True,
+    "logoInk": "accent",
+    "pinRightPane": "off",
+    "usageStatsEnabled": True,
+    "inlineStats": True,
+    "footerLayout": "compact",
+    "cacheTtlHint": False,
+    "ringMode": "quota",
+    "quotaCycleMode": "auto",
+    "quotaRingStyle": "claude",
+    "nativeContextRing": "auto",
+    "ringOrder": "native-left",
+    "turnBadges": True,
+    "turnBadgeHeatBar": False,
+    "turnBadgeHeatMode": "default",
+    "hudTopBar": True,
+    "hudTopBarMode": "used",
+    "hudTopBarQuota": True,
+    "hudTopBarQuotaLabel": "window",
+    "hudBottomBar": False,
+    "hudRimProgress": False,
+    "hudPolish": True,
+    "effortSliderStyle": "chatgpt",
+    "effortDockPill": True,
+    "effortAccent": True,
+    "smoothCaret": True,
+    "sidebarRestyle": True,
+    "sidebarCompact": True,
+    "sidebarPolish": True,
+    "sidebarEmptyCollapse": True,
+    "sidebarExtensionsSection": False,
+    "placeholderStyle": "studio",
+    "compactEnhance": True,
+    "compactPill": True,
+    "compactPreset": "clean",
+    "compactCustomText": "",
+    "periodicSelector": True,
+    "orchestratorSwitch": True,
+    "orchestratorCompactIcon": True,
+    "pluginPageTranslate": False,
+    "fileLinkContextMenu": False,
+    "imageContextMenu": False,
+    "pluginCardContextMenu": False,
+    "fileTreeContextMenu": False,
+    "smartRenameMenu": False,
+    "compactChatLayout": True,
+    "windowUnreadBadge": True,
+    "conversationFork": False,
+    "thoughtTranslate": False,
+    "thoughtAutoTranslate": False,
+    "thoughtAutoExpand": False,
+    "toolbarPluginPin": False,
+    "quotaAutoRetry": False,
+    "geminiLoader": True,
+    "i18nIgnoreSelectors": [],
+    "pinnedToolbarPlugins": [],
+    "pollIntervalMs": 2500,
+    "binding": SETTING_BINDING,
+    "codeHash": "static-hap-v1",
+    "i18nOptOutSelectors": [],
+    "periodicOverride": None,
+    "pinnedPluginIcons": {},
+    "i18nPackOverride": None,
+    "i18nPackHash": "",
+}
+
+
+def default_studio_src_dir() -> str:
+    return os.path.join(os.path.dirname(os.path.abspath(__file__)), "agy-claude-studio-src", "src")
+
+
+def build_static_shim_js() -> str:
+    return """(function () {
+  var CACHE_KEY = 'agClaudeStudio.usageCache.v1';
+  var SETTINGS_KEY = 'agClaudeStyle.settings.v1';
+
+  // Force AGY defaults on fresh install (empty cache) and strip legacy ripple/mascot on upgrade.
+  try {
+    var rawCfg = localStorage.getItem(SETTINGS_KEY);
+    var parsedCfg = rawCfg ? JSON.parse(rawCfg) : {};
+    if (!parsedCfg || typeof parsedCfg !== 'object' || Array.isArray(parsedCfg)) {
+      parsedCfg = {};
+    }
+    parsedCfg.homeRipple = false;
+    parsedCfg.mascot = 'off';
+    parsedCfg.palette = 'claude-dark';
+    parsedCfg.paletteFollowSystem = false;
+    localStorage.setItem(SETTINGS_KEY, JSON.stringify(parsedCfg));
+  } catch (e) {}
+
+  function readUsageCache() {
+    try {
+      var raw = localStorage.getItem(CACHE_KEY);
+      if (!raw) return { version: 1, records: {}, deletedFlags: {} };
+      var parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
+        return { version: 1, records: {}, deletedFlags: {} };
+      }
+      return {
+        version: 1,
+        records: parsed.records && typeof parsed.records === 'object' ? parsed.records : {},
+        deletedFlags: parsed.deletedFlags && typeof parsed.deletedFlags === 'object' ? parsed.deletedFlags : {},
+      };
+    } catch (e) {
+      return { version: 1, records: {}, deletedFlags: {} };
+    }
+  }
+
+  function writeUsageCache(cache) {
+    try {
+      localStorage.setItem(CACHE_KEY, JSON.stringify(cache));
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function asyncCall(fn) {
+    Promise.resolve().then(function () {
+      try {
+        fn();
+      } catch (e) {}
+    });
+  }
+
+  if (typeof window !== 'undefined' && typeof window.__agClaudeStudioSetting !== 'function') {
+    window.__agClaudeStudioSetting = function (raw) {
+      var msg = null;
+      try {
+        msg = typeof raw === 'string' ? JSON.parse(raw) : raw;
+      } catch (e) {
+        return;
+      }
+      if (!msg || typeof msg !== 'object') return;
+      var action = msg.action;
+      var requestId = msg.requestId;
+
+      if (action === 'usageCacheLoad') {
+        asyncCall(function () {
+          var cache = readUsageCache();
+          window.__agClaudeStudio?.onUsageCacheResult?.({
+            requestId: requestId,
+            ok: true,
+            cache: cache,
+          });
+        });
+        return;
+      }
+
+      if (action === 'usageCacheSave') {
+        asyncCall(function () {
+          var cache = readUsageCache();
+          if (msg.upsert && typeof msg.upsert === 'object') {
+            var uk = Object.keys(msg.upsert);
+            for (var i = 0; i < uk.length; i += 1) {
+              cache.records[uk[i]] = msg.upsert[uk[i]];
+            }
+          }
+          if (msg.deletedFlags && typeof msg.deletedFlags === 'object') {
+            var dk = Object.keys(msg.deletedFlags);
+            for (var j = 0; j < dk.length; j += 1) {
+              cache.deletedFlags[dk[j]] = msg.deletedFlags[dk[j]];
+            }
+          }
+          if (Array.isArray(msg.removed)) {
+            for (var k = 0; k < msg.removed.length; k += 1) {
+              var item = msg.removed[k];
+              if (item && typeof item.id === 'string') {
+                delete cache.records[item.id];
+                delete cache.deletedFlags[item.id];
+              }
+            }
+          }
+          var ok = writeUsageCache(cache);
+          window.__agClaudeStudio?.onUsageCacheResult?.({
+            requestId: requestId,
+            ok: ok,
+          });
+        });
+        return;
+      }
+
+      if (action === 'listLocalConversations') {
+        asyncCall(function () {
+          window.__agClaudeStudio?.onUsageCacheResult?.({
+            requestId: requestId,
+            ok: false,
+            files: [],
+            complete: false,
+          });
+        });
+        return;
+      }
+
+      if (action === 'syncPeriodicElements') {
+        asyncCall(function () {
+          window.__agCsOnPeriodicSyncResult?.({
+            requestId: requestId,
+            ok: false,
+            error: 'static_mode',
+          });
+        });
+        return;
+      }
+
+      if (action === 'translateText' || action === 'cancelTranslateText') {
+        asyncCall(function () {
+          window.__agClaudeStudio?.onAiTranslateResult?.({
+            requestId: requestId,
+            ok: false,
+            error: 'static_mode',
+            errorCategory: 'cancelled',
+          });
+        });
+        return;
+      }
+      // fileLinkAction and plain setting updates are safely ignored (persisted in localStorage).
+    };
+  }
+})();
+"""
+
+
+def build_studio_assets(studio_src_dir: str | None = None) -> tuple[str, str]:
+    """Assemble ag-claude-studio.css and ag-claude-studio.js from agy-claude-studio-src."""
+    src_dir = studio_src_dir or default_studio_src_dir()
+    if not os.path.isdir(src_dir):
+        raise FileNotFoundError(f"agy-claude-studio src directory not found: {src_dir}")
+
+    css_chunks = []
+    for rel in STYLE_PARTS:
+        path = os.path.join(src_dir, rel)
+        with open(path, "r", encoding="utf-8") as f:
+            css_chunks.append(f"/* === {rel} === */\n" + f.read())
+    css_chunks.append(build_agy_palette_override_css())
+    css_bundle = "\n".join(css_chunks)
+
+    renderer_defaults = {
+        k: v
+        for k, v in STATIC_BASE_CONFIG.items()
+        if k not in ("binding", "codeHash", "i18nOptOutSelectors", "periodicOverride", "pinnedPluginIcons", "i18nPackOverride", "i18nPackHash")
+    }
+    defaults_json = _to_json(renderer_defaults)
+    base_cfg_json = _to_json(STATIC_BASE_CONFIG)
+
+    js_chunks = [
+        "(() => {\n",
+        "if (typeof window === 'undefined' || typeof document === 'undefined') return;\n",
+        "if (globalThis.__agCsStaticBooted) return;\n",
+        "globalThis.__agCsStaticBooted = true;\n",
+        build_static_shim_js(),
+    ]
+
+    for rel in RUNTIME_PARTS:
+        path = os.path.join(src_dir, rel)
+        with open(path, "r", encoding="utf-8") as f:
+            code = f.read()
+        if rel == "ui-runtime.js":
+            first = code.find(RENDERER_DEFAULTS_MARKER)
+            if first < 0 or code.find(RENDERER_DEFAULTS_MARKER, first + len(RENDERER_DEFAULTS_MARKER)) >= 0:
+                raise ValueError("Invalid renderer defaults marker in ui-runtime.js")
+            code = code.replace(RENDERER_DEFAULTS_MARKER, defaults_json, 1)
+        elif rel == "runtime/host-and-home.js":
+            ripple_target = (
+                "const home = runtime.cfg.homeRipple !== false && runtime.cfg.homeLayout !== 'off'\n"
+                "      ? (root === undefined ? findHomeRoot() : root) : null;"
+            )
+            if code.count(ripple_target) != 1:
+                raise ValueError("Expected syncRipple target not found uniquely in runtime/host-and-home.js")
+            code = code.replace(ripple_target, "const home = null;", 1)
+        elif rel == "runtime/theme.js":
+            theme_target = "setHtmlAttr('data-ag-cs-home-ripple', runtime.cfg.homeRipple !== false && runtime.cfg.homeLayout !== 'off' ? 'on' : 'off');"
+            if code.count(theme_target) != 1:
+                raise ValueError("Expected data-ag-cs-home-ripple target not found uniquely in runtime/theme.js")
+            code = code.replace(theme_target, "setHtmlAttr('data-ag-cs-home-ripple', 'off');", 1)
+        elif rel == "runtime/mascot-and-badges.js":
+            mascot_target = (
+                "function isMascotEnabled() {\n"
+                "    return runtime.cfg.mascot === 'crab' || runtime.cfg.mascot === 'gemini';\n"
+                "  }"
+            )
+            if code.count(mascot_target) != 1:
+                raise ValueError("Expected isMascotEnabled target not found uniquely in runtime/mascot-and-badges.js")
+            code = code.replace(mascot_target, "function isMascotEnabled() {\n    return false;\n  }", 1)
+        js_chunks.append(f"\n/* === {rel} === */\n")
+        js_chunks.append(code)
+
+    js_chunks.append(f"""
+/* === static bootstrap (normal 250ms init on main thread while Worker renders splash) === */
+const __agApplyEarlyAgyAttrs = () => {{
+  const rootEl = document.documentElement;
+  if (!rootEl) return;
+  if (!rootEl.hasAttribute('data-ag-cs-style')) rootEl.setAttribute('data-ag-cs-style', '1');
+  rootEl.setAttribute('data-ag-cs-palette', 'claude-dark');
+  rootEl.setAttribute('data-ag-cs-home-ripple', 'off');
+}};
+__agApplyEarlyAgyAttrs();
+
+let __agUiBootStarted = false;
+let __agUiBootTimer = 0;
+const __agRunStudioUi = () => {{
+  if (__agUiBootStarted) return;
+  __agUiBootStarted = true;
+  if (__agUiBootTimer) {{
+    clearTimeout(__agUiBootTimer);
+    __agUiBootTimer = 0;
+  }}
+  try {{
+    __agApplyEarlyAgyAttrs();
+    const baseCfg = {base_cfg_json};
+    if (typeof globalThis.__agCsUiMain === 'function') {{
+      globalThis.__agCsUiMain(baseCfg);
+    }}
+    globalThis.__agCsStaticUiStarted = true;
+  }} catch (err) {{
+    if (typeof console !== 'undefined' && console.error) {{
+      console.error('[agy-claude-studio static] init error:', err);
+    }}
+  }}
+}};
+
+globalThis.__agTriggerStudioBoot = () => {{
+  if (__agUiBootStarted) return;
+  if (document.readyState === 'loading') {{
+    document.addEventListener('DOMContentLoaded', __agRunStudioUi, {{ once: true }});
+  }} else {{
+    __agRunStudioUi();
+  }}
+}};
+
+const __agScheduleStudioBoot = () => {{
+  if (__agUiBootStarted || __agUiBootTimer) return;
+  const delayMs = window.__agSplashMounted ? 900 : 250;
+  __agUiBootTimer = setTimeout(() => globalThis.__agTriggerStudioBoot(), delayMs);
+}};
+if (document.readyState === 'loading') {{
+  document.addEventListener('DOMContentLoaded', __agScheduleStudioBoot, {{ once: true }});
+}} else {{
+  __agScheduleStudioBoot();
+}}
+}})();
+""")
+
+    js_chunks.append(build_update_checker_js(PLUS_REPO, PLUS_VERSION))
+
+    return css_bundle, "".join(js_chunks)
+
+
+def build_update_checker_js(repo: str, current_version: str) -> str:
+    """Build non-blocking GitHub Releases update checker widget for Antigravity HMPC Plus."""
+    repo_json = _to_json(repo)
+    ver_json = _to_json(current_version)
+    return f"""
+/*__agPlusUpdateCheckerV1*/
+(() => {{
+  const REPO = {repo_json};
+  const CURRENT_VERSION = {ver_json};
+  const CACHE_KEY = 'ag_plus_update_cache_v1';
+  const DISMISS_KEY = 'ag_plus_update_dismissed_v1';
+  const CACHE_TTL_MS = 43200000;
+  const FETCH_TIMEOUT_MS = 6000;
+  const AUTO_DELAY_MS = 8000;
+
+  globalThis.__agPlusVersion = CURRENT_VERSION;
+  globalThis.__agPlusRepo = REPO;
+
+  function parsePlusVersion(raw) {{
+    const cleaned = String(raw || '').trim().replace(/^v/i, '');
+    if (!cleaned) return null;
+    const match = cleaned.match(/^(\\d+(?:\\.\\d+)*)(?:-plus\\.(\\d+))?/i);
+    if (!match) return null;
+    const nums = match[1].split('.').map((n) => parseInt(n, 10) || 0);
+    const plus = match[2] !== undefined ? parseInt(match[2], 10) : 0;
+    return {{ nums, plus }};
+  }}
+
+  function comparePlusVersions(latestTag, currentVersion) {{
+    const a = parsePlusVersion(latestTag);
+    const b = parsePlusVersion(currentVersion);
+    if (!a || !b) return 0;
+    const maxLen = Math.max(a.nums.length, b.nums.length);
+    for (let i = 0; i < maxLen; i += 1) {{
+      const av = a.nums[i] || 0;
+      const bv = b.nums[i] || 0;
+      if (av !== bv) return av > bv ? 1 : -1;
+    }}
+    if (a.plus !== b.plus) return a.plus > b.plus ? 1 : -1;
+    return 0;
+  }}
+
+  function readStorage(key) {{
+    try {{
+      return localStorage.getItem(key);
+    }} catch {{
+      return null;
+    }}
+  }}
+
+  function writeStorage(key, value) {{
+    try {{
+      localStorage.setItem(key, value);
+    }} catch {{}}
+  }}
+
+  function ensureStyle() {{
+    if (document.getElementById('ag-update-pill-style')) return;
+    const style = document.createElement('style');
+    style.id = 'ag-update-pill-style';
+    style.textContent = `
+      #ag-update-pill {{
+        position: fixed;
+        left: 14px;
+        bottom: 52px;
+        z-index: 9999;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 7px 10px 7px 12px;
+        border-radius: 10px;
+        background: #161B22;
+        border: 1px solid rgba(66, 133, 244, 0.45);
+        color: #E6EDF3;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        font-size: 12px;
+        line-height: 1;
+        box-shadow: 0 8px 24px rgba(0, 0, 0, 0.42);
+        opacity: 0;
+        transform: translateY(8px);
+        transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), opacity 200ms cubic-bezier(0.22, 1, 0.36, 1);
+      }}
+      #ag-update-pill.ag-visible {{
+        opacity: 1;
+        transform: translateY(0);
+      }}
+      #ag-update-pill-icon {{
+        width: 14px;
+        height: 14px;
+        flex: 0 0 14px;
+        color: #4285F4;
+      }}
+      #ag-update-pill-action {{
+        border: 0;
+        border-radius: 6px;
+        background: #4285F4;
+        color: #FFFFFF;
+        font-size: 11px;
+        font-weight: 600;
+        padding: 5px 9px;
+        min-height: 24px;
+        cursor: pointer;
+        transition: transform 140ms ease, opacity 140ms ease;
+      }}
+      #ag-update-pill-action:hover {{
+        opacity: 0.92;
+      }}
+      #ag-update-pill-action:active {{
+        transform: scale(0.96);
+      }}
+      #ag-update-pill-close {{
+        border: 0;
+        background: transparent;
+        color: #8B949E;
+        font-size: 16px;
+        line-height: 1;
+        width: 24px;
+        height: 24px;
+        border-radius: 6px;
+        cursor: pointer;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        transition: transform 140ms ease, opacity 140ms ease;
+      }}
+      #ag-update-pill-close:hover {{
+        color: #E6EDF3;
+        opacity: 0.9;
+      }}
+      #ag-update-pill-close:active {{
+        transform: scale(0.92);
+      }}
+      @media (prefers-reduced-motion: reduce) {{
+        #ag-update-pill,
+        #ag-update-pill-action,
+        #ag-update-pill-close {{
+          transition: none;
+        }}
+      }}
+    `;
+    (document.head || document.documentElement).appendChild(style);
+  }}
+
+  function showUpdatePill(tagName, releaseUrl) {{
+    if (!document.body) return;
+    const existing = document.getElementById('ag-update-pill');
+    if (existing) existing.remove();
+    ensureStyle();
+
+    const pill = document.createElement('div');
+    pill.id = 'ag-update-pill';
+    pill.setAttribute('role', 'status');
+
+    const iconWrap = document.createElement('span');
+    iconWrap.id = 'ag-update-pill-icon';
+    iconWrap.innerHTML = '<svg viewBox="0 0 16 16" width="14" height="14" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2.5v7.5"/><path d="M5 7.5 8 10.5l3-3"/><path d="M3 13h10"/></svg>';
+
+    const label = document.createElement('span');
+    label.textContent = `发现新版本 ${{tagName}}`;
+
+    const action = document.createElement('button');
+    action.id = 'ag-update-pill-action';
+    action.type = 'button';
+    action.textContent = '查看更新';
+    action.addEventListener('click', () => {{
+      const safeUrl = String(releaseUrl || `https://github.com/${{REPO}}/releases/latest`);
+      window.open(safeUrl, '_blank', 'noopener,noreferrer');
+    }});
+
+    const closeBtn = document.createElement('button');
+    closeBtn.id = 'ag-update-pill-close';
+    closeBtn.type = 'button';
+    closeBtn.setAttribute('aria-label', '关闭更新提示');
+    closeBtn.textContent = '×';
+    closeBtn.addEventListener('click', () => {{
+      writeStorage(DISMISS_KEY, tagName);
+      pill.classList.remove('ag-visible');
+      setTimeout(() => pill.remove(), 220);
+    }});
+
+    pill.append(iconWrap, label, action, closeBtn);
+    document.body.appendChild(pill);
+    requestAnimationFrame(() => pill.classList.add('ag-visible'));
+  }}
+
+  async function checkUpdate(force = false) {{
+    if (!REPO || typeof fetch !== 'function') return null;
+    try {{
+      let release = null;
+      if (!force) {{
+        const rawCache = readStorage(CACHE_KEY);
+        if (rawCache) {{
+          const cached = JSON.parse(rawCache);
+          if (cached && typeof cached.ts === 'number' && (Date.now() - cached.ts) < CACHE_TTL_MS && cached.release) {{
+            release = cached.release;
+          }}
+        }}
+      }}
+      if (!release) {{
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        const timer = controller ? setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS) : 0;
+        try {{
+          const resp = await fetch(`https://api.github.com/repos/${{REPO}}/releases/latest`, {{
+            headers: {{ Accept: 'application/vnd.github+json' }},
+            signal: controller ? controller.signal : undefined,
+          }});
+          if (!resp || !resp.ok) return null;
+          const data = await resp.json();
+          release = {{
+            tag_name: typeof data?.tag_name === 'string' ? data.tag_name : '',
+            html_url: typeof data?.html_url === 'string' ? data.html_url : '',
+          }};
+          writeStorage(CACHE_KEY, JSON.stringify({{ ts: Date.now(), release }}));
+        }} finally {{
+          if (timer) clearTimeout(timer);
+        }}
+      }}
+      const latestTag = release?.tag_name;
+      if (!latestTag) return null;
+      const isNewer = comparePlusVersions(latestTag, CURRENT_VERSION) > 0;
+      if (isNewer && (force || readStorage(DISMISS_KEY) !== latestTag)) {{
+        showUpdatePill(latestTag, release.html_url);
+      }}
+      return {{ current: CURRENT_VERSION, latest: latestTag, hasUpdate: isNewer, url: release.html_url }};
+    }} catch {{
+      return null;
+    }}
+  }}
+
+  globalThis.__agCheckUpdate = checkUpdate;
+
+  const scheduleCheck = () => {{
+    setTimeout(() => {{ void checkUpdate(false); }}, AUTO_DELAY_MS);
+  }};
+  if (document.readyState === 'complete') {{
+    scheduleCheck();
+  }} else {{
+    window.addEventListener('load', scheduleCheck, {{ once: true }});
+  }}
+}})();
+"""
+
+
+def build_agy_palette_override_css() -> str:
+    """High-specificity Antigravity tech palette override without altering layout or interactions."""
+    return """
+/* === Antigravity (AGY) Tech Palette Override === */
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"],
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"][data-ag-cs-host-theme],
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body,
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.theme-light,
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light-theme,
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
+  color-scheme: dark !important;
+
+  --background: #0B0E14 !important;
+  --content: #0B0E14 !important;
+  --shell: #0B0E14 !important;
+  --shell-canvas: #121722 !important;
+  --body-background: #0B0E14 !important;
+  --foreground: #E8EEF8 !important;
+
+  --sidebar: #121722 !important;
+  --sidebar-secondary: #1B2335 !important;
+  --sidebar-muted: #161C2A !important;
+
+  --card: #161C2A !important;
+  --card-border: rgba(96, 165, 250, 0.14) !important;
+  --border: rgba(96, 165, 250, 0.14) !important;
+  --popover: #161C2A !important;
+  --popover-foreground: #E8EEF8 !important;
+  --glass: #161C2A !important;
+  --glass-border: rgba(96, 165, 250, 0.18) !important;
+  --glass-shadow: 0 20px 44px -12px rgb(0 0 0 / 0.56), 0 3px 10px -2px rgb(0 0 0 / 0.34) !important;
+
+  --secondary: #161C2A !important;
+  --secondary-foreground: #B6C2D9 !important;
+  --muted: #121722 !important;
+  --muted-foreground: #8C9AB5 !important;
+  --placeholder: #62718E !important;
+
+  --primary: #4285F4 !important;
+  --primary-foreground: #FFFFFF !important;
+  --link: #60A5FA !important;
+  --error: #F87171 !important;
+  --warning: #FBBF24 !important;
+  --success: #34D399 !important;
+  --code-foreground: #E2E8F0 !important;
+  --home-glow: transparent !important;
+  --scrim: rgba(4, 7, 13, 0.72) !important;
+  --glass-highlight: transparent !important;
+
+  --onyx-frame: #121722 !important;
+  --onyx-well: #121722 !important;
+  --onyx-raised: #161C2A !important;
+  --onyx-selected: #1B2335 !important;
+  --onyx-key: #222C42 !important;
+
+  --fg-cursor: #4285F4 !important;
+  --ag-user-bubble: #1B2335 !important;
+  --ag-composer-border: rgba(96, 165, 250, 0.14) !important;
+  --ag-composer-border-focus: rgba(96, 165, 250, 0.45) !important;
+  --ag-accent-fill: #4285F4 !important;
+  --ag-accent-fill-hover: #60A5FA !important;
+  --ag-focus: rgba(66, 133, 244, 0.55) !important;
+  --ag-selection: rgba(66, 133, 244, 0.28) !important;
+  --ag-scroll-thumb: rgba(96, 165, 250, 0.22) !important;
+  --ag-scroll-thumb-active: rgba(96, 165, 250, 0.42) !important;
+  --ag-sidebar-text: #B6C2D9 !important;
+  --ag-sidebar-text-strong: #E8EEF8 !important;
+  --ag-sidebar-label: #8C9AB5 !important;
+
+  --focus-ring-color: rgba(66, 133, 244, 0.45) !important;
+  --focus-ring-offset-color: #0B0E14 !important;
+  --bg-selection: rgba(66, 133, 244, 0.28) !important;
+  --bg-selection-overlay: rgba(66, 133, 244, 0.20) !important;
+  --bg-cursor-line: rgba(96, 165, 250, 0.06) !important;
+
+  --ag-cs-canvas: #0B0E14 !important;
+  --ag-cs-sidebar: #121722 !important;
+  --ag-cs-composer-bg: #161C2A !important;
+  --ag-cs-popover-bg: #161C2A !important;
+  --ag-cs-panel-bg: rgba(18, 23, 34, 0.94) !important;
+  --ag-cs-tile-bg: rgba(27, 35, 53, 0.88) !important;
+  --ag-cs-tile-border: rgba(96, 165, 250, 0.14) !important;
+  --ag-cs-pill-bg: rgba(22, 28, 42, 0.86) !important;
+  --ag-cs-pill-border: rgba(96, 165, 250, 0.14) !important;
+  --ag-cs-tab-active: #222C42 !important;
+  --ag-cs-bubble: rgba(96, 165, 250, 0.08) !important;
+  --ag-cs-border-1: rgba(96, 165, 250, 0.14) !important;
+  --ag-cs-border-2: rgba(96, 165, 250, 0.22) !important;
+  --ag-cs-hover-wash: rgba(96, 165, 250, 0.10) !important;
+  --ag-cs-focus-ring: rgba(96, 165, 250, 0.45) !important;
+  --ag-cs-focus-halo: rgba(66, 133, 244, 0.16) !important;
+  --ag-cs-composer-shadow: 0 6px 20px rgba(0, 0, 0, 0.42), 0 0 0 1px rgba(96, 165, 250, 0.08) !important;
+  --ag-cs-accent: #4285F4 !important;
+  --ag-cs-data-ink: #4285F4 !important;
+  --ag-cs-heat-empty: #1A2234 !important;
+  --ag-cs-effort-low: #38BDF8 !important;
+  --ag-cs-effort-med: #4285F4 !important;
+  --ag-cs-effort-high: #60A5FA !important;
+  --ag-cs-effort-xhigh: #22D3EE !important;
+  --ag-cs-tip-bg: #161C2A !important;
+  --ag-cs-tip-fg: #E8EEF8 !important;
+  --ag-cs-scroll: rgba(96, 165, 250, 0.22) !important;
+  --ag-cs-scroll-hover: rgba(96, 165, 250, 0.42) !important;
+
+  --vscode-editor-background: #0B0E14 !important;
+  --vscode-editorGutter-background: #0B0E14 !important;
+  --vscode-sideBar-background: #121722 !important;
+  --vscode-panel-background: #0B0E14 !important;
+  --vscode-titleBar-activeBackground: #121722 !important;
+  --vscode-button-background: #4285F4 !important;
+  --vscode-button-hoverBackground: #60A5FA !important;
+  --vscode-textLink-foreground: #60A5FA !important;
+}
+
+/* Heatmap blue -> cyan ramp */
+html[data-ag-cs-style] .ag-cs-home-heat-cell {
+  background: #1A2234 !important;
+}
+html[data-ag-cs-style] .ag-cs-home-heat-cell[data-level="1"] {
+  background: #1D3557 !important;
+}
+html[data-ag-cs-style] .ag-cs-home-heat-cell[data-level="2"] {
+  background: #2563EB !important;
+}
+html[data-ag-cs-style] .ag-cs-home-heat-cell[data-level="3"] {
+  background: #4285F4 !important;
+}
+html[data-ag-cs-style] .ag-cs-home-heat-cell[data-level="4"] {
+  background: #38BDF8 !important;
+}
+html[data-ag-cs-style] .ag-cs-home-heat-cell[data-level="5"] {
+  background: #22D3EE !important;
+}
+
+/* Hard-disable removed ripple & mascot visuals */
+html[data-ag-cs-style] .ag-cs-ripple-host,
+html[data-ag-cs-style] .ag-cs-ripple-canvas,
+html[data-ag-cs-style] .ag-cs-crab,
+html[data-ag-cs-style] .ag-cs-crab-hat,
+html[data-ag-cs-style] .ag-cs-crab-hat-burst {
+  display: none !important;
+}
+"""
+
+
+def build_splash_snippet(is_preview: bool = False) -> str:
+    """Build the cross-device Worker WebGL2 + WAAPI single-anchor splash."""
+    _ = is_preview
+    return r"""    <style id="ag-splash-css">
+      html,
+      body,
+      #root {
+        background-color: #0B0E14;
+      }
+      #hm-start {
+        display: none !important;
+      }
+      #ag-splash-overlay {
+        position: fixed;
+        inset: 0;
+        z-index: 2147483646;
+        background: transparent;
+        overflow: hidden;
+        opacity: 1;
+        transform: scale(1);
+        transform-origin: center center;
+        transition: opacity 400ms cubic-bezier(0.22, 1, 0.36, 1),
+          transform 400ms cubic-bezier(0.22, 1, 0.36, 1);
+        font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        color: #f8fafc;
+        user-select: none;
+      }
+      #ag-splash-overlay.ag-sp-fade {
+        opacity: 0;
+        transform: scale(0.92);
+        pointer-events: none;
+      }
+      .ag-sp-defs {
+        position: absolute;
+        width: 0;
+        height: 0;
+        pointer-events: none;
+      }
+      .ag-sp-canvas {
+        position: absolute;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        transform: translateZ(0);
+        will-change: transform;
+        pointer-events: none;
+      }
+      #ag-shared-hero {
+        position: fixed;
+        left: 0;
+        top: 0;
+        z-index: 2147483647;
+        pointer-events: none;
+        transform-origin: center center;
+        will-change: transform;
+        contain: layout style paint;
+      }
+      .ag-sp-skip {
+        position: fixed;
+        top: 16px;
+        right: 20px;
+        z-index: 2;
+        appearance: none;
+        background: rgba(255, 255, 255, 0.06);
+        color: rgba(226, 232, 240, 0.85);
+        border: 1px solid rgba(255, 255, 255, 0.18);
+        border-radius: 999px;
+        padding: 6px 14px;
+        font: 500 11px/1 ui-monospace, SFMono-Regular, Menlo, monospace;
+        letter-spacing: 0.06em;
+        cursor: pointer;
+        transition: color 180ms ease, border-color 180ms ease, background-color 180ms ease, transform 140ms ease;
+      }
+      .ag-sp-skip:hover {
+        color: #ffffff;
+        background: rgba(255, 255, 255, 0.12);
+        border-color: rgba(96, 165, 250, 0.65);
+      }
+      .ag-sp-skip:active {
+        transform: scale(0.95);
+      }
+    </style>
+    <script id="ag-splash-script" data-ag-full-patch="1">
+      (() => {
+        if (window.__agSplashMounted) return;
+        window.__agSplashMounted = true;
+
+        const FLIGHT_DUR_MS = 520;
+        const FADE_OUT_MS = 400;
+        const POLL_INTERVAL_MS = 50;
+        const LAUNCH_DELAY_MS = 40;
+        const RESIZE_DEBOUNCE_MS = 80;
+        const HARD_TIMEOUT_MS = 16500;
+        const ARCH_RATIO = 0.195;
+        const SVG_RATIO = 180 / 75;
+
+        // Real Antigravity A-logo anchor priority list
+        const LANDING_SELECTORS = [
+          '[data-testid="home-greeting"] .home-greeting-mark svg',
+          '[data-testid="home-greeting"] .home-greeting-mark',
+          '[data-testid="app-icon-new-conversation-button"] svg',
+          '[data-testid="sidebar-header-logo"] svg',
+        ];
+
+        const ELEMENTS = [
+          [1, 'H', 1, 1], [2, 'He', 1, 18],
+          [3, 'Li', 2, 1], [4, 'Be', 2, 2],
+          [5, 'B', 2, 13], [6, 'C', 2, 14], [7, 'N', 2, 15], [8, 'O', 2, 16], [9, 'F', 2, 17], [10, 'Ne', 2, 18],
+          [11, 'Na', 3, 1], [12, 'Mg', 3, 2],
+          [13, 'Al', 3, 13], [14, 'Si', 3, 14], [15, 'P', 3, 15], [16, 'S', 3, 16], [17, 'Cl', 3, 17], [18, 'Ar', 3, 18],
+          [19, 'K', 4, 1], [20, 'Ca', 4, 2], [21, 'Sc', 4, 3], [22, 'Ti', 4, 4], [23, 'V', 4, 5], [24, 'Cr', 4, 6],
+          [25, 'Mn', 4, 7], [26, 'Fe', 4, 8], [27, 'Co', 4, 9], [28, 'Ni', 4, 10], [29, 'Cu', 4, 11], [30, 'Zn', 4, 12],
+          [31, 'Ga', 4, 13], [32, 'Ge', 4, 14], [33, 'As', 4, 15], [34, 'Se', 4, 16], [35, 'Br', 4, 17], [36, 'Kr', 4, 18],
+          [37, 'Rb', 5, 1], [38, 'Sr', 5, 2], [39, 'Y', 5, 3], [40, 'Zr', 5, 4], [41, 'Nb', 5, 5], [42, 'Mo', 5, 6],
+          [43, 'Tc', 5, 7], [44, 'Ru', 5, 8], [45, 'Rh', 5, 9], [46, 'Pd', 5, 10], [47, 'Ag', 5, 11], [48, 'Cd', 5, 12],
+          [49, 'In', 5, 13], [50, 'Sn', 5, 14], [51, 'Sb', 5, 15], [52, 'Te', 5, 16], [53, 'I', 5, 17], [54, 'Xe', 5, 18],
+          [55, 'Cs', 6, 1], [56, 'Ba', 6, 2], [57, 'La', 6, 3], [72, 'Hf', 6, 4], [73, 'Ta', 6, 5], [74, 'W', 6, 6],
+          [75, 'Re', 6, 7], [76, 'Os', 6, 8], [77, 'Ir', 6, 9], [78, 'Pt', 6, 10], [79, 'Au', 6, 11], [80, 'Hg', 6, 12],
+          [81, 'Tl', 6, 13], [82, 'Pb', 6, 14], [83, 'Bi', 6, 15], [84, 'Po', 6, 16], [85, 'At', 6, 17], [86, 'Rn', 6, 18],
+          [87, 'Fr', 7, 1], [88, 'Ra', 7, 2], [89, 'Ac', 7, 3], [104, 'Rf', 7, 4], [105, 'Db', 7, 5], [106, 'Sg', 7, 6],
+          [107, 'Bh', 7, 7], [108, 'Hs', 7, 8], [109, 'Mt', 7, 9], [110, 'Ds', 7, 10], [111, 'Rg', 7, 11], [112, 'Cn', 7, 12],
+          [113, 'Nh', 7, 13], [114, 'Fl', 7, 14], [115, 'Mc', 7, 15], [116, 'Lv', 7, 16], [117, 'Ts', 7, 17], [118, 'Og', 7, 18],
+          [58, 'Ce', 8, 4], [59, 'Pr', 8, 5], [60, 'Nd', 8, 6], [61, 'Pm', 8, 7], [62, 'Sm', 8, 8], [63, 'Eu', 8, 9],
+          [64, 'Gd', 8, 10], [65, 'Tb', 8, 11], [66, 'Dy', 8, 12], [67, 'Ho', 8, 13], [68, 'Er', 8, 14], [69, 'Tm', 8, 15],
+          [70, 'Yb', 8, 16], [71, 'Lu', 8, 17],
+          [90, 'Th', 9, 4], [91, 'Pa', 9, 5], [92, 'U', 9, 6], [93, 'Np', 9, 7], [94, 'Pu', 9, 8], [95, 'Am', 9, 9],
+          [96, 'Cm', 9, 10], [97, 'Bk', 9, 11], [98, 'Cf', 9, 12], [99, 'Es', 9, 13], [100, 'Fm', 9, 14], [101, 'Md', 9, 15],
+          [102, 'No', 9, 16], [103, 'Lr', 9, 17],
+        ];
+
+        function bakeAtlases() {
+          const ATLAS_COLS = 16, ATLAS_ROWS = 8, SLOT = 96;
+          const ac = document.createElement('canvas');
+          ac.width = ATLAS_COLS * SLOT;
+          ac.height = ATLAS_ROWS * SLOT;
+          const actx = ac.getContext('2d');
+          actx.clearRect(0, 0, ac.width, ac.height);
+          ELEMENTS.forEach(([num, sym], i) => {
+            const ox = (i % ATLAS_COLS) * SLOT;
+            const oy = Math.floor(i / ATLAS_COLS) * SLOT;
+            actx.fillStyle = 'rgba(226, 232, 240, 0.9)';
+            actx.font = '500 18px ui-monospace, SFMono-Regular, Menlo, monospace';
+            actx.textAlign = 'left';
+            actx.textBaseline = 'top';
+            actx.fillText(String(num), ox + 12, oy + 11);
+            actx.fillStyle = '#ffffff';
+            actx.font = '600 36px system-ui, -apple-system, sans-serif';
+            actx.textAlign = 'center';
+            actx.textBaseline = 'middle';
+            actx.fillText(sym, ox + SLOT / 2, oy + SLOT * 0.56);
+          });
+          const elImg = actx.getImageData(0, 0, ac.width, ac.height);
+
+          const CALLOUT_LABELS = [
+            { text: 'Gemini Hydrogen', align: 'left',   x: 8   },
+            { text: 'Gemini Carbon',   align: 'center', x: 256 },
+            { text: 'Gemini Helium',   align: 'right',  x: 504 },
+            { text: 'Gemini Neon',     align: 'right',  x: 504 },
+            { text: 'Gemini Argon',    align: 'right',  x: 504 },
+          ];
+          const lc = document.createElement('canvas');
+          lc.width = 512;
+          lc.height = 320;
+          const lctx = lc.getContext('2d');
+          lctx.clearRect(0, 0, lc.width, lc.height);
+          CALLOUT_LABELS.forEach((item, i) => {
+            lctx.font = '600 22px system-ui, -apple-system, sans-serif';
+            lctx.textAlign = item.align;
+            lctx.textBaseline = 'middle';
+            lctx.fillStyle = '#f8fafc';
+            lctx.fillText(item.text, item.x, i * 64 + 32);
+          });
+          const lblImg = lctx.getImageData(0, 0, lc.width, lc.height);
+
+          return {
+            elAtlas: { width: ac.width, height: ac.height, data: new Uint8Array(elImg.data.buffer) },
+            lblAtlas: { width: lc.width, height: lc.height, data: new Uint8Array(lblImg.data.buffer) },
+          };
+        }
+
+        // Self-contained WebGL2 renderer (runs identically in Blob Worker or main-thread fallback)
+        function createSplashRenderer(canvas, initW, initH, initDpr, elAtlas, lblAtlas, elements, hooks) {
+          const MIN_LAUNCH_AT = 4.25;
+          const HOLD_TIMEOUT_AT = 15.0;
+          const LAUNCH_FADE_DUR = 0.40;
+          const MAX_LONG_EDGE = 2000;
+
+          const glOpts = {
+            powerPreference: 'high-performance',
+            antialias: true,
+            alpha: true,
+          };
+          let gl = canvas.getContext('webgl2', glOpts);
+          const isWebGL2 = Boolean(gl);
+          let extInst = null;
+          if (!gl) {
+            gl = canvas.getContext('webgl', glOpts) || canvas.getContext('experimental-webgl', glOpts);
+            if (gl) extInst = gl.getExtension('ANGLE_instanced_arrays');
+          }
+          if (!gl) {
+            hooks.onError('no-webgl');
+            return null;
+          }
+
+          function drawArraysInstanced(mode, first, count, primcount) {
+            if (isWebGL2) gl.drawArraysInstanced(mode, first, count, primcount);
+            else if (extInst) extInst.drawArraysInstancedANGLE(mode, first, count, primcount);
+          }
+          function vertexAttribDivisor(loc, divisor) {
+            if (isWebGL2) gl.vertexAttribDivisor(loc, divisor);
+            else if (extInst) extInst.vertexAttribDivisorANGLE(loc, divisor);
+          }
+
+          function compileShader(type, src) {
+            const s = gl.createShader(type);
+            gl.shaderSource(s, src);
+            gl.compileShader(s);
+            if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) {
+              throw new Error(gl.getShaderInfoLog(s) || 'Shader compile error');
+            }
+            return s;
+          }
+          function makeProgram(vsSrc, fsSrc) {
+            const p = gl.createProgram();
+            gl.attachShader(p, compileShader(gl.VERTEX_SHADER, vsSrc));
+            gl.attachShader(p, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+            gl.linkProgram(p);
+            if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
+              throw new Error(gl.getProgramInfoLog(p) || 'Program link error');
+            }
+            return p;
+          }
+
+          function uploadAtlas(atlas) {
+            const tex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+            gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, atlas.width, atlas.height, 0, gl.RGBA, gl.UNSIGNED_BYTE, atlas.data);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            return tex;
+          }
+
+          const HIGHLIGHT_SPECS = {
+            1:  { idx: 0, igniteAt: 0.95, col: [0.39, 0.45, 0.99], glow: [0.56, 0.68, 1.00], trail: [0.984, 0.737, 0.020], side: 'right' },
+            6:  { idx: 1, igniteAt: 1.14, col: [0.24, 0.52, 0.96], glow: [0.58, 0.48, 0.99], trail: [0.918, 0.263, 0.208], side: 'top'   },
+            2:  { idx: 2, igniteAt: 1.33, col: [0.50, 0.25, 0.95], glow: [0.76, 0.58, 1.00], trail: [0.259, 0.522, 0.957], side: 'left'  },
+            10: { idx: 3, igniteAt: 1.52, col: [0.31, 0.30, 0.94], glow: [0.30, 0.78, 0.98], trail: [0.918, 0.263, 0.208], side: 'left'  },
+            18: { idx: 4, igniteAt: 1.71, col: [0.64, 0.24, 0.88], glow: [0.95, 0.52, 0.86], trail: [0.204, 0.659, 0.325], side: 'left'  },
+          };
+
+          const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+          const lerp = (a, b, t) => a + (b - a) * t;
+          const easeOutCubic = (t) => 1 - Math.pow(1 - clamp01(t), 3);
+          const easeInCubic = (t) => { const x = clamp01(t); return x * x * x; };
+          const easeInOutCubic = (t) => { const x = clamp01(t); return x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2; };
+          const easeInOutSine = (t) => 0.5 - 0.5 * Math.cos(Math.PI * clamp01(t));
+          const easeOutBack = (t) => { const x = clamp01(t); const c1 = 1.55; const c3 = c1 + 1; return 1 + c3 * Math.pow(x - 1, 3) + c1 * Math.pow(x - 1, 2); };
+          function cubicPt(p0, p1, p2, p3, t) {
+            const u = 1 - t;
+            return {
+              x: u*u*u*p0.x + 3*u*u*t*p1.x + 3*u*t*t*p2.x + t*t*t*p3.x,
+              y: u*u*u*p0.y + 3*u*u*t*p1.y + 3*u*t*t*p2.y + t*t*t*p3.y,
+            };
+          }
+
+          const AG_SEG2 = [{ x: 152.685, y: 140.625 }, { x: 121.748, y: 110.625 }, { x: 128.31, y: 28.125 }, { x: 89.8727, y: 28.125 }];
+          const AG_SEG3 = [{ x: 89.8727, y: 28.125 }, { x: 51.4352, y: 28.125 }, { x: 57.9977, y: 110.625 }, { x: 27.0602, y: 140.625 }];
+          const AG_SEG5 = [{ x: 35.4977, y: 149.062 }, { x: 64.5602, y: 129.375 }, { x: 62.6852, y: 94.6875 }, { x: 89.8727, y: 94.6875 }];
+          const AG_SEG6 = [{ x: 89.8727, y: 94.6875 }, { x: 117.06, y: 94.6875 }, { x: 115.185, y: 129.375 }, { x: 144.248, y: 149.062 }];
+          const AG_CAP_L = [{ x: 27.0602, y: 140.625 }, { x: 15.8102, y: 151.875 }, { x: 27.9977, y: 154.688 }, { x: 35.4977, y: 149.062 }];
+          const AG_CAP_R = [{ x: 144.248, y: 149.062 }, { x: 151.748, y: 154.688 }, { x: 162.998, y: 150.938 }, { x: 152.685, y: 140.625 }];
+          const normAG = (pt) => [(pt.x - 89.8727) / 75.0, (90.0 - pt.y) / 75.0];
+          function sampleOfficialArchUV(u, v) {
+            let pOuter, pInner;
+            if (u < -0.82) {
+              const t = (u + 1.0) / 0.18;
+              pOuter = normAG(cubicPt(AG_CAP_L[0], AG_CAP_L[1], AG_CAP_L[2], AG_CAP_L[3], 0.5 * (1 - t)));
+              pInner = normAG(cubicPt(AG_CAP_L[0], AG_CAP_L[1], AG_CAP_L[2], AG_CAP_L[3], 0.5 + 0.5 * t));
+            } else if (u <= 0.0) {
+              const t = (u + 0.82) / 0.82;
+              pOuter = normAG(cubicPt(AG_SEG3[0], AG_SEG3[1], AG_SEG3[2], AG_SEG3[3], 1.0 - t));
+              pInner = normAG(cubicPt(AG_SEG5[0], AG_SEG5[1], AG_SEG5[2], AG_SEG5[3], t));
+            } else if (u <= 0.82) {
+              const t = u / 0.82;
+              pOuter = normAG(cubicPt(AG_SEG2[0], AG_SEG2[1], AG_SEG2[2], AG_SEG2[3], 1.0 - t));
+              pInner = normAG(cubicPt(AG_SEG6[0], AG_SEG6[1], AG_SEG6[2], AG_SEG6[3], t));
+            } else {
+              const t = (u - 0.82) / 0.18;
+              pOuter = normAG(cubicPt(AG_CAP_R[3], AG_CAP_R[2], AG_CAP_R[1], AG_CAP_R[0], 0.5 * t));
+              pInner = normAG(cubicPt(AG_CAP_R[0], AG_CAP_R[1], AG_CAP_R[2], AG_CAP_R[3], 0.5 * t));
+            }
+            const k = v * 0.5 + 0.5;
+            return [lerp(pInner[0], pOuter[0], k), lerp(pInner[1], pOuter[1], k)];
+          }
+
+          let bgProg, tileProg, labelProg, lineProg, cometProg, dotProg, morphProg;
+          try {
+            bgProg = makeProgram(
+              'attribute vec2 aPos; varying vec2 vUv; void main() { vUv = aPos * 0.5 + 0.5; gl_Position = vec4(aPos, 0.0, 1.0); }',
+              'precision highp float; varying vec2 vUv; uniform vec2 uRes; uniform float uDotRingAlpha; uniform float uWarmMix; uniform float uBgAlpha; uniform float uRot;' +
+              'void main() {' +
+              '  vec2 aspect = vec2(uRes.x / max(uRes.y, 1.0), 1.0); vec2 p = (vUv - 0.5) * aspect; float d = length(p);' +
+              '  vec3 cCenter = vec3(0.043, 0.063, 0.125); vec3 cMid = vec3(0.024, 0.035, 0.075); vec3 cEdge = vec3(0.012, 0.020, 0.039);' +
+              '  vec3 col = mix(cCenter, cMid, smoothstep(0.0, 0.55, d)); col = mix(col, cEdge, smoothstep(0.55, 1.1, d));' +
+              '  vec3 wsBg = vec3(0.0431, 0.0549, 0.0784); col = mix(col, wsBg, uWarmMix);' +
+              '  float rings = 0.0;' +
+              '  if (uDotRingAlpha > 0.001) {' +
+              '    float baseAng = atan(p.y, p.x);' +
+              '    for (int i = 1; i <= 7; i++) { float r = float(i) * 0.105; float band = smoothstep(0.0045, 0.0, abs(d - r)); float dir = mod(float(i), 2.0) == 0.0 ? 1.0 : -1.0; float ang = baseAng + uRot * dir * 0.18; rings += band * smoothstep(0.35, 0.92, sin(ang * float(i * 10 + 12))); }' +
+              '  }' +
+              '  vec3 dotCol = mix(vec3(0.58, 0.68, 0.86), vec3(0.376, 0.647, 0.980), uWarmMix);' +
+              '  col += dotCol * rings * 0.16 * uDotRingAlpha;' +
+              '  gl_FragColor = vec4(col * uBgAlpha, uBgAlpha);' +
+              '}'
+            );
+
+            tileProg = makeProgram(
+              'attribute vec2 aCorner; attribute vec3 aInstPos; attribute vec3 aInstRot; attribute vec4 aInstMeta; attribute vec4 aInstCol;' +
+              'uniform vec2 uRes; uniform float uTileSize;' +
+              'varying vec2 vLocal; varying vec2 vAtlasUv; varying float vAlpha; varying float vHi; varying vec3 vCol; varying float vSheen;' +
+              'void main() {' +
+              '  vLocal = aCorner * 2.0; float pad = 1.48; vec3 p = vec3(aCorner * uTileSize * pad * aInstMeta.y, 0.0);' +
+              '  float cx = cos(aInstRot.x), sx = sin(aInstRot.x); float cy = cos(aInstRot.y), sy = sin(aInstRot.y); float cz = cos(aInstRot.z), sz = sin(aInstRot.z);' +
+              '  p = vec3(p.x, p.y * cx - p.z * sx, p.y * sx + p.z * cx);' +
+              '  p = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);' +
+              '  p = vec3(p.x * cz - p.y * sz, p.x * sz + p.y * cz, p.z);' +
+              '  p += aInstPos; float focal = 920.0; float persp = focal / max(120.0, focal - p.z);' +
+              '  vec2 clip = (p.xy * persp) / (uRes * 0.5); gl_Position = vec4(clip.x, -clip.y, clamp(-p.z / 2000.0, -1.0, 1.0), 1.0);' +
+              '  float idx = aInstMeta.x; float colI = mod(idx, 16.0); float rowI = floor(idx / 16.0);' +
+              '  vAtlasUv = (vec2(colI, rowI) + (aCorner * pad + 0.5)) / vec2(16.0, 8.0);' +
+              '  vAlpha = aInstMeta.z; vHi = aInstMeta.w; vCol = aInstCol.rgb; vSheen = aInstCol.a;' +
+              '}',
+              'precision highp float; varying vec2 vLocal; varying vec2 vAtlasUv; varying float vAlpha; varying float vHi; varying vec3 vCol; varying float vSheen; uniform sampler2D uAtlas;' +
+              'float sdRoundBox(vec2 p, vec2 b, float r) { vec2 q = abs(p) - b + r; return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - r; }' +
+              'void main() {' +
+              '  if (vAlpha <= 0.004) discard; float boxHalf = 1.0 / 1.48; float d = sdRoundBox(vLocal, vec2(boxHalf), 0.14 * boxHalf);' +
+              '  float outerGlow = exp(-max(d, 0.0) * 6.5) * vHi * 0.58; float inside = smoothstep(0.025, -0.025, d);' +
+              '  vec3 dimBg = vec3(0.055, 0.086, 0.149); vec3 hiBg = mix(vec3(0.07, 0.08, 0.18), vCol * 0.72, 0.58); vec3 bg = mix(dimBg, hiBg, vHi);' +
+              '  float diag = (vLocal.x * 0.8 + vLocal.y * 0.6); bg += vec3(0.9, 0.94, 1.0) * exp(-pow(diag - vSheen, 2.0) * 14.0) * vHi * 0.42;' +
+              '  float stroke = smoothstep(0.032, 0.004, abs(d + 0.018)); vec3 edgeCol = mix(vec3(0.58, 0.64, 0.72) * 0.28, mix(vCol, vec3(1.0), 0.48) * 1.15, vHi);' +
+              '  vec2 localBox = vLocal * 1.48 * 0.5 + 0.5;' +
+              '  float inText = step(0.02, localBox.x) * step(localBox.x, 0.98) * step(0.02, localBox.y) * step(localBox.y, 0.98);' +
+              '  float textA = texture2D(uAtlas, vAtlasUv).a * inText * mix(0.86, 1.0, vHi);' +
+              '  vec3 col = mix(bg * inside + edgeCol * stroke, vec3(1.0), textA * inside) + vCol * outerGlow * (1.0 - inside * 0.4);' +
+              '  float outA = max(inside * mix(0.76, 0.94, vHi), outerGlow * 0.85) * vAlpha;' +
+              '  gl_FragColor = vec4(col * outA, outA);' +
+              '}'
+            );
+
+            labelProg = makeProgram(
+              'attribute vec2 aPos; attribute vec2 aUv; uniform vec2 uRes; varying vec2 vUv; void main() { vUv = aUv; vec2 clip = aPos / (uRes * 0.5); gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0); }',
+              'precision highp float; varying vec2 vUv; uniform sampler2D uTex; uniform float uAlpha; void main() { vec4 c = texture2D(uTex, vUv); if (c.a * uAlpha < 0.01) discard; gl_FragColor = vec4(c.rgb * uAlpha, c.a * uAlpha); }'
+            );
+
+            lineProg = makeProgram(
+              'attribute vec2 aPos; uniform vec2 uRes; void main() { vec2 clip = aPos / (uRes * 0.5); gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0); gl_PointSize = 5.0; }',
+              'precision highp float; uniform vec4 uCol; uniform float uIsPoint; void main() { float a = uCol.a; if (uIsPoint > 0.5) { vec2 q = gl_PointCoord - 0.5; a *= exp(-dot(q, q) * 14.0); } gl_FragColor = vec4(uCol.rgb * a, a); }'
+            );
+
+            cometProg = makeProgram(
+              'attribute vec2 aPos; attribute vec2 aUv; attribute vec3 aCol; uniform vec2 uRes; varying vec2 vUv; varying vec3 vCol; void main() { vUv = aUv; vCol = aCol; vec2 clip = aPos / (uRes * 0.5); gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0); }',
+              'precision highp float; varying vec2 vUv; varying vec3 vCol; uniform float uHead; uniform float uTail;' +
+              'void main() {' +
+              '  if (vUv.x < uTail || vUv.x > uHead) discard; float along = clamp((vUv.x - uTail) / max(0.001, uHead - uTail), 0.0, 1.0);' +
+              '  float across = abs(vUv.y); float core = exp(-across * across * 24.0); float halo = exp(-across * across * 4.5);' +
+              '  float fade = pow(along, 1.8) * smoothstep(1.0, 0.92, along);' +
+              '  gl_FragColor = vec4(mix(vCol, vec3(1.0), core * 0.82) * (halo * 0.72 + core * 1.15) * fade, fade);' +
+              '}'
+            );
+
+            dotProg = makeProgram(
+              'attribute vec2 aPos; attribute float aSize; attribute vec3 aCol; uniform vec2 uRes; uniform float uDpr; varying vec3 vCol; void main() { vCol = aCol; vec2 clip = aPos / (uRes * 0.5); gl_Position = vec4(clip.x, -clip.y, 0.0, 1.0); gl_PointSize = aSize * uDpr; }',
+              'precision highp float; varying vec3 vCol; uniform float uAlpha;' +
+              'void main() { vec2 q = (gl_PointCoord - 0.5) * 2.0; float r2 = dot(q, q); if (r2 > 1.0) discard; float core = exp(-r2 * 10.5); float v = (core + exp(-r2 * 2.8) * 0.62) * uAlpha; gl_FragColor = vec4(mix(vCol, vec3(1.0), core * 0.55) * v, v); }'
+            );
+
+            morphProg = makeProgram(
+              'attribute vec2 aStarPos; attribute vec2 aMidPos; attribute vec2 aArchPos; attribute float aEdge; uniform vec2 uRes; uniform float uScale; uniform float uMorph; uniform float uTiltX; uniform vec2 uOffsetPx; varying vec2 vPosN; varying float vDepth; varying float vEdge;' +
+              'void main() {' +
+              '  vEdge = aEdge; float im = 1.0 - uMorph; vec2 pos2d = im * im * aStarPos + 2.0 * im * uMorph * aMidPos + uMorph * uMorph * aArchPos;' +
+              '  float ca = cos(uTiltX), sa = sin(uTiltX); pos2d = vec2(pos2d.x * ca - pos2d.y * sa, pos2d.x * sa + pos2d.y * ca);' +
+              '  vPosN = pos2d; vDepth = 0.0;' +
+              '  vec2 clip = (pos2d * uScale + uOffsetPx) / (uRes * 0.5); gl_Position = vec4(clip.x, clip.y, 0.0, 1.0);' +
+              '}',
+              'precision highp float; varying vec2 vPosN; varying float vDepth; varying float vEdge; uniform float uAlpha; uniform float uBloomFill; uniform float uGlint; uniform float uArchMix; uniform float uSheenPhase;' +
+              'void main() {' +
+              '  if (uAlpha <= 0.005) discard; float distC = length(vPosN);' +
+              '  float bloomMask = uBloomFill >= 0.999 ? 1.0 : smoothstep(uBloomFill * 1.28, uBloomFill * 1.28 - 0.38, distC);' +
+              '  if (bloomMask <= 0.004) discard;' +
+              '  vec3 gBlue = vec3(0.259, 0.522, 0.957); vec3 gRed = vec3(0.918, 0.263, 0.208); vec3 gYel = vec3(0.984, 0.737, 0.020); vec3 gGrn = vec3(0.204, 0.659, 0.325);' +
+              '  vec3 starCol = gBlue;' +
+              '  starCol = mix(starCol, gYel, smoothstep(0.88, 0.0, length(vPosN - vec2(-0.62, 0.04))));' +
+              '  starCol = mix(starCol, gRed, smoothstep(0.76, 0.0, length(vPosN - vec2(-0.04, 0.64))));' +
+              '  starCol = mix(starCol, gGrn, smoothstep(0.78, 0.0, length(vPosN - vec2(-0.10, -0.62))));' +
+              '  starCol = mix(starCol, gBlue, smoothstep(0.78, 0.0, length(vPosN - vec2(0.58, 0.02))) * 0.78);' +
+              '  vec2 svgUv = vec2((vPosN.x * 75.0 + 89.8727) / 180.0, (90.0 - vPosN.y * 75.0) / 180.0);' +
+              '  vec2 lgDir = vec2(0.64, -0.78);' +
+              '  float lgT = clamp(dot(svgUv - vec2(0.18, 0.90), lgDir) / dot(lgDir, lgDir), 0.0, 1.0);' +
+              '  vec3 cBlueA = vec3(0.231, 0.510, 0.965); vec3 cBlueB = vec3(0.145, 0.388, 0.922);' +
+              '  vec3 archCol = lgT < 0.5 ? mix(cBlueA, cBlueB, lgT * 2.0) : mix(cBlueB, cBlueA, (lgT - 0.5) * 2.0);' +
+              '  float aGrn = (1.0 - clamp(length(svgUv - vec2(0.35, 0.42)) / 0.34, 0.0, 1.0)) * 0.92;' +
+              '  archCol = mix(archCol, gGrn, aGrn);' +
+              '  float aYel = 1.0 - clamp(length(svgUv - vec2(0.44, 0.16)) / 0.36, 0.0, 1.0);' +
+              '  archCol = mix(archCol, gYel, aYel);' +
+              '  float aRed = 1.0 - clamp(length(svgUv - vec2(0.62, 0.16)) / 0.42, 0.0, 1.0);' +
+              '  archCol = mix(archCol, gRed, aRed);' +
+              '  vec3 col = mix(starCol, archCol, uArchMix) + vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.72;' +
+              '  float diag = vPosN.x * 0.7 + vPosN.y * 0.7;' +
+              '  float sheenAmt = uArchMix < 0.99 ? 0.24 : 0.08;' +
+              '  col += vec3(1.0, 0.98, 0.94) * exp(-pow(diag - uSheenPhase, 2.0) * 16.0) * sheenAmt;' +
+              '  float edgeSoft = smoothstep(0.0, 0.04, vEdge + 1.0) * smoothstep(0.0, 0.04, 1.0 - vEdge);' +
+              '  float finalA = uAlpha * bloomMask * mix(0.92, 1.0, edgeSoft);' +
+              '  gl_FragColor = vec4(col * finalA, finalA);' +
+              '}'
+            );
+          } catch (err) {
+            hooks.onError(String(err));
+            return null;
+          }
+
+          const loc = {
+            bg: {
+              aPos: gl.getAttribLocation(bgProg, 'aPos'),
+              uRes: gl.getUniformLocation(bgProg, 'uRes'),
+              uDotRingAlpha: gl.getUniformLocation(bgProg, 'uDotRingAlpha'),
+              uWarmMix: gl.getUniformLocation(bgProg, 'uWarmMix'),
+              uBgAlpha: gl.getUniformLocation(bgProg, 'uBgAlpha'),
+              uRot: gl.getUniformLocation(bgProg, 'uRot'),
+            },
+            tile: {
+              aCorner: gl.getAttribLocation(tileProg, 'aCorner'),
+              aInstPos: gl.getAttribLocation(tileProg, 'aInstPos'),
+              aInstRot: gl.getAttribLocation(tileProg, 'aInstRot'),
+              aInstMeta: gl.getAttribLocation(tileProg, 'aInstMeta'),
+              aInstCol: gl.getAttribLocation(tileProg, 'aInstCol'),
+              uRes: gl.getUniformLocation(tileProg, 'uRes'),
+              uTileSize: gl.getUniformLocation(tileProg, 'uTileSize'),
+              uAtlas: gl.getUniformLocation(tileProg, 'uAtlas'),
+            },
+            label: {
+              aPos: gl.getAttribLocation(labelProg, 'aPos'),
+              aUv: gl.getAttribLocation(labelProg, 'aUv'),
+              uRes: gl.getUniformLocation(labelProg, 'uRes'),
+              uAlpha: gl.getUniformLocation(labelProg, 'uAlpha'),
+              uTex: gl.getUniformLocation(labelProg, 'uTex'),
+            },
+            line: {
+              aPos: gl.getAttribLocation(lineProg, 'aPos'),
+              uRes: gl.getUniformLocation(lineProg, 'uRes'),
+              uCol: gl.getUniformLocation(lineProg, 'uCol'),
+              uIsPoint: gl.getUniformLocation(lineProg, 'uIsPoint'),
+            },
+            comet: {
+              aPos: gl.getAttribLocation(cometProg, 'aPos'),
+              aUv: gl.getAttribLocation(cometProg, 'aUv'),
+              aCol: gl.getAttribLocation(cometProg, 'aCol'),
+              uRes: gl.getUniformLocation(cometProg, 'uRes'),
+              uHead: gl.getUniformLocation(cometProg, 'uHead'),
+              uTail: gl.getUniformLocation(cometProg, 'uTail'),
+            },
+            dot: {
+              aPos: gl.getAttribLocation(dotProg, 'aPos'),
+              aSize: gl.getAttribLocation(dotProg, 'aSize'),
+              aCol: gl.getAttribLocation(dotProg, 'aCol'),
+              uRes: gl.getUniformLocation(dotProg, 'uRes'),
+              uDpr: gl.getUniformLocation(dotProg, 'uDpr'),
+              uAlpha: gl.getUniformLocation(dotProg, 'uAlpha'),
+            },
+            morph: {
+              aStarPos: gl.getAttribLocation(morphProg, 'aStarPos'),
+              aMidPos: gl.getAttribLocation(morphProg, 'aMidPos'),
+              aArchPos: gl.getAttribLocation(morphProg, 'aArchPos'),
+              aEdge: gl.getAttribLocation(morphProg, 'aEdge'),
+              uRes: gl.getUniformLocation(morphProg, 'uRes'),
+              uScale: gl.getUniformLocation(morphProg, 'uScale'),
+              uMorph: gl.getUniformLocation(morphProg, 'uMorph'),
+              uTiltX: gl.getUniformLocation(morphProg, 'uTiltX'),
+              uOffsetPx: gl.getUniformLocation(morphProg, 'uOffsetPx'),
+              uAlpha: gl.getUniformLocation(morphProg, 'uAlpha'),
+              uBloomFill: gl.getUniformLocation(morphProg, 'uBloomFill'),
+              uGlint: gl.getUniformLocation(morphProg, 'uGlint'),
+              uArchMix: gl.getUniformLocation(morphProg, 'uArchMix'),
+              uSheenPhase: gl.getUniformLocation(morphProg, 'uSheenPhase'),
+            },
+          };
+
+          const quadBuf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-0.5, -0.5, 0.5, -0.5, -0.5, 0.5, 0.5, -0.5, 0.5, 0.5, -0.5, 0.5]), gl.STATIC_DRAW);
+
+          const bgBuf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
+
+          const MESH_U = 64, MESH_V = 24;
+          const starVerts = [], midVerts = [], archVerts = [], edgeVerts = [];
+          const sampleStarUV = (u, v) => {
+            const au = Math.abs(u);
+            return [u * 0.96, Math.pow(Math.max(0, 1 - Math.pow(au, 0.56)), 1 / 0.56) * 0.96 * v];
+          };
+          for (let iu = 0; iu < MESH_U; iu += 1) {
+            const u0 = -1 + (2 * iu) / MESH_U, u1 = -1 + (2 * (iu + 1)) / MESH_U;
+            for (let iv = 0; iv < MESH_V; iv += 1) {
+              const v0 = -1 + (2 * iv) / MESH_V, v1 = -1 + (2 * (iv + 1)) / MESH_V;
+              const quads = [[u0, v0], [u1, v0], [u0, v1], [u1, v0], [u1, v1], [u0, v1]];
+              for (let q = 0; q < quads.length; q += 1) {
+                const qu = quads[q][0], qv = quads[q][1];
+                const sp = sampleStarUV(qu, qv);
+                const ap = sampleOfficialArchUV(qu, qv);
+                const midX = lerp(sp[0], ap[0], 0.55);
+                const midY = lerp(sp[1], ap[1], 0.55) + (1.0 - qu * qu) * (qv < 0 ? 0.24 : -0.06);
+                starVerts.push(sp[0], sp[1]);
+                midVerts.push(midX, midY);
+                archVerts.push(ap[0], ap[1]);
+                edgeVerts.push(qv);
+              }
+            }
+          }
+          const morphStarBuf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, morphStarBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(starVerts), gl.STATIC_DRAW);
+          const morphMidBuf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, morphMidBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(midVerts), gl.STATIC_DRAW);
+          const morphArchBuf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, morphArchBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(archVerts), gl.STATIC_DRAW);
+          const morphEdgeBuf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, morphEdgeBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(edgeVerts), gl.STATIC_DRAW);
+          const morphVertCount = edgeVerts.length;
+
+          const allocDynBuf = (byteLen) => {
+            const b = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, b);
+            gl.bufferData(gl.ARRAY_BUFFER, byteLen, gl.DYNAMIC_DRAW);
+            return b;
+          };
+
+          const instPosData = new Float32Array(118 * 3);
+          const instRotData = new Float32Array(118 * 3);
+          const instMetaData = new Float32Array(118 * 4);
+          const instColData = new Float32Array(118 * 4);
+          const instPosBuf = allocDynBuf(instPosData.byteLength);
+          const instRotBuf = allocDynBuf(instRotData.byteLength);
+          const instMetaBuf = allocDynBuf(instMetaData.byteLength);
+          const instColBuf = allocDynBuf(instColData.byteLength);
+
+          const lineVerts = new Float32Array(4);
+          const labelVerts = new Float32Array(24);
+          const dotPosArr = new Float32Array(120 * 2);
+          const dotSizeArr = new Float32Array(120);
+          const dotColArr = new Float32Array(120 * 3);
+          const dotPosBuf = allocDynBuf(dotPosArr.byteLength);
+          const dotSizeBuf = allocDynBuf(dotSizeArr.byteLength);
+          const dotColBuf = allocDynBuf(dotColArr.byteLength);
+          const labelBuf = allocDynBuf(labelVerts.byteLength);
+          const lineBuf = allocDynBuf(lineVerts.byteLength);
+
+          const elementsTex = uploadAtlas(elAtlas);
+          const labelsTex = uploadAtlas(lblAtlas);
+
+          let W = initW, H = initH, effDpr = 1;
+          let tileSize = 44, archBaseScale = 148;
+          let tiles = [], cometRibbons = [], starDots = [];
+
+          function layout(w, h, rawDpr) {
+            W = Math.max(1, w);
+            H = Math.max(1, h);
+            const dprCap = Math.min(rawDpr || 1, 1.5);
+            const longEdge = Math.max(W, H) * dprCap;
+            effDpr = longEdge > MAX_LONG_EDGE ? (dprCap * MAX_LONG_EDGE / longEdge) : dprCap;
+            canvas.width = Math.max(1, Math.round(W * effDpr));
+            canvas.height = Math.max(1, Math.round(H * effDpr));
+            gl.viewport(0, 0, canvas.width, canvas.height);
+
+            archBaseScale = Math.min(W, H) * 0.195;
+
+            const maxGridW = Math.min(W * 0.80, 920);
+            const maxGridH = Math.min(H * 0.72, 500);
+            const gapRatio = 0.16;
+            tileSize = Math.min(maxGridW / (18 + 17 * gapRatio), maxGridH / (9.45 + 8 * gapRatio));
+            const gap = tileSize * gapRatio;
+            const fGap = tileSize * 0.44;
+            const totalW = 18 * tileSize + 17 * gap;
+            const totalH = 9 * tileSize + 8 * gap + fGap;
+            const startX = -totalW / 2;
+            const startY = -totalH / 2;
+
+            let maxDist = 0;
+            tiles = elements.map(([num, sym, row, col], idx) => {
+              const extraY = row >= 8 ? fGap : 0;
+              const cx = startX + (col - 1) * (tileSize + gap) + tileSize / 2;
+              const cy = startY + (row - 1) * (tileSize + gap) + extraY + tileSize / 2;
+              const dist = Math.hypot(cx, cy - totalH * 0.04);
+              if (dist > maxDist) maxDist = dist;
+              return {
+                idx, num, sym, row, col, cx, cy, dist,
+                spec: HIGHLIGHT_SPECS[num] || null,
+                spinX: ((num * 31) % 100) / 50 - 1,
+                spinY: ((num * 47) % 100) / 50 - 1,
+                spinZ: (num % 2 === 0 ? 1 : -1) * (0.55 + ((num * 23) % 100) / 160),
+                seed: ((num * 59) % 100) / 100,
+              };
+            });
+            for (let i = 0; i < tiles.length; i += 1) tiles[i].waveDelay = (tiles[i].dist / (maxDist || 1)) * 0.58;
+
+            for (let i = 0; i < cometRibbons.length; i += 1) {
+              if (cometRibbons[i].buf) gl.deleteBuffer(cometRibbons[i].buf);
+            }
+            cometRibbons = tiles.filter((tile) => tile.spec).map((tile, i) => {
+              const sgn = tile.cx < 0 ? -1 : 1;
+              const p0 = { x: tile.cx, y: tile.cy };
+              const p1 = { x: tile.cx - sgn * 48, y: tile.cy - 92 - i * 16 };
+              const p2 = { x: sgn * (120 + i * 20), y: -42 + (i % 2 === 0 ? -52 : 58) };
+              const p3 = { x: (i - 2) * 7, y: (i % 2 === 0 ? -5 : 5) };
+              const segs = 48, verts = [], width = Math.max(9, tileSize * 0.34);
+              for (let s = 0; s < segs; s += 1) {
+                const u0 = s / segs, u1 = (s + 1) / segs;
+                const a = cubicPt(p0, p1, p2, p3, u0), b = cubicPt(p0, p1, p2, p3, u1);
+                const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy) || 1;
+                const nx = -dy / l, ny = dx / l;
+                const w0 = width * lerp(1.0, 0.38, u0), w1 = width * lerp(1.0, 0.38, u1);
+                const c = tile.spec.trail;
+                verts.push(
+                  a.x - nx * w0, a.y - ny * w0, u0, -1, c[0], c[1], c[2],
+                  a.x + nx * w0, a.y + ny * w0, u0,  1, c[0], c[1], c[2],
+                  b.x - nx * w1, b.y - ny * w1, u1, -1, c[0], c[1], c[2],
+                  a.x + nx * w0, a.y + ny * w0, u0,  1, c[0], c[1], c[2],
+                  b.x + nx * w1, b.y + ny * w1, u1,  1, c[0], c[1], c[2],
+                  b.x - nx * w1, b.y - ny * w1, u1, -1, c[0], c[1], c[2]
+                );
+              }
+              const buf = gl.createBuffer();
+              gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+              gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(verts), gl.STATIC_DRAW);
+              return { buf, count: segs * 6, delay: i * 0.025 };
+            });
+
+            const starR = Math.min(W, H) * 0.195;
+            const k = starR * 0.16;
+            const starSegs = [
+              [{ x: 0, y: -starR }, { x: k * 0.35, y: -k * 2.05 }, { x: k * 2.05, y: -k * 0.35 }, { x: starR, y: 0 }],
+              [{ x: starR, y: 0 }, { x: k * 2.05, y: k * 0.35 }, { x: k * 0.35, y: k * 2.05 }, { x: 0, y: starR }],
+              [{ x: 0, y: starR }, { x: -k * 0.35, y: k * 2.05 }, { x: -k * 2.05, y: k * 0.35 }, { x: -starR, y: 0 }],
+              [{ x: -starR, y: 0 }, { x: -k * 2.05, y: -k * 0.35 }, { x: -k * 0.35, y: -k * 2.05 }, { x: 0, y: -starR }],
+            ];
+            const gColorAt = (px, py) => {
+              const a = Math.atan2(py, px);
+              if (a > -Math.PI * 0.78 && a < -Math.PI * 0.22) return [0.918, 0.263, 0.208];
+              if (a >= -Math.PI * 0.22 && a <= Math.PI * 0.28) return [0.259, 0.522, 0.957];
+              if (a > Math.PI * 0.28 && a < Math.PI * 0.76) return [0.204, 0.659, 0.325];
+              return [0.984, 0.737, 0.020];
+            };
+            starDots = [];
+            for (let sIdx = 0; sIdx < 4; sIdx += 1) {
+              const sg = starSegs[sIdx];
+              for (let i = 0; i < 30; i += 1) {
+                const pt = cubicPt(sg[0], sg[1], sg[2], sg[3], i / 30);
+                const endRad = Math.hypot(pt.x, pt.y);
+                starDots.push({
+                  endRad,
+                  startRad: endRad * (1.8 + Math.random() * 1.45) + 80,
+                  endAng: Math.atan2(pt.y, pt.x),
+                  swirlDir: (sIdx % 2 === 0 ? 1 : -1) * (1.8 + Math.random() * 1.1),
+                  col: gColorAt(pt.x, pt.y),
+                  size: 6.0 + Math.random() * 4.0,
+                  phase: Math.random() * Math.PI * 2,
+                  delay: sIdx * 0.02 + Math.random() * 0.12,
+                });
+              }
+            }
+          }
+
+          layout(initW, initH, initDpr);
+
+          // Pre-compile all 7 hardware shader pipelines at t=0 to eliminate first-draw stalls during transitions.
+          function warmupShaders() {
+            gl.clearColor(0.0, 0.0, 0.0, 0.0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+            gl.useProgram(bgProg);
+            gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
+            gl.enableVertexAttribArray(loc.bg.aPos);
+            gl.vertexAttribPointer(loc.bg.aPos, 2, gl.FLOAT, false, 0, 0);
+            gl.uniform2f(loc.bg.uRes, W, H);
+            gl.uniform1f(loc.bg.uDotRingAlpha, 0.5);
+            gl.uniform1f(loc.bg.uWarmMix, 0.0);
+            gl.uniform1f(loc.bg.uBgAlpha, 0.0);
+            gl.uniform1f(loc.bg.uRot, 0.0);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+            gl.useProgram(tileProg);
+            gl.uniform2f(loc.tile.uRes, W, H);
+            gl.uniform1f(loc.tile.uTileSize, tileSize);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, elementsTex);
+            gl.uniform1i(loc.tile.uAtlas, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+            gl.enableVertexAttribArray(loc.tile.aCorner);
+            gl.vertexAttribPointer(loc.tile.aCorner, 2, gl.FLOAT, false, 0, 0);
+            vertexAttribDivisor(loc.tile.aCorner, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, instPosBuf); gl.enableVertexAttribArray(loc.tile.aInstPos); gl.vertexAttribPointer(loc.tile.aInstPos, 3, gl.FLOAT, false, 0, 0); vertexAttribDivisor(loc.tile.aInstPos, 1);
+            gl.bindBuffer(gl.ARRAY_BUFFER, instRotBuf); gl.enableVertexAttribArray(loc.tile.aInstRot); gl.vertexAttribPointer(loc.tile.aInstRot, 3, gl.FLOAT, false, 0, 0); vertexAttribDivisor(loc.tile.aInstRot, 1);
+            gl.bindBuffer(gl.ARRAY_BUFFER, instMetaBuf); gl.enableVertexAttribArray(loc.tile.aInstMeta); gl.vertexAttribPointer(loc.tile.aInstMeta, 4, gl.FLOAT, false, 0, 0); vertexAttribDivisor(loc.tile.aInstMeta, 1);
+            gl.bindBuffer(gl.ARRAY_BUFFER, instColBuf); gl.enableVertexAttribArray(loc.tile.aInstCol); gl.vertexAttribPointer(loc.tile.aInstCol, 4, gl.FLOAT, false, 0, 0); vertexAttribDivisor(loc.tile.aInstCol, 1);
+            drawArraysInstanced(gl.TRIANGLES, 0, 6, 1);
+            vertexAttribDivisor(loc.tile.aInstPos, 0);
+            vertexAttribDivisor(loc.tile.aInstRot, 0);
+            vertexAttribDivisor(loc.tile.aInstMeta, 0);
+            vertexAttribDivisor(loc.tile.aInstCol, 0);
+
+            gl.useProgram(lineProg);
+            gl.uniform2f(loc.line.uRes, W, H);
+            gl.uniform4f(loc.line.uCol, 1.0, 1.0, 1.0, 0.0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
+            gl.enableVertexAttribArray(loc.line.aPos);
+            gl.vertexAttribPointer(loc.line.aPos, 2, gl.FLOAT, false, 0, 0);
+            gl.uniform1f(loc.line.uIsPoint, 0.0);
+            gl.drawArrays(gl.LINES, 0, 2);
+
+            gl.useProgram(labelProg);
+            gl.uniform2f(loc.label.uRes, W, H);
+            gl.uniform1f(loc.label.uAlpha, 0.0);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, labelsTex);
+            gl.uniform1i(loc.label.uTex, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, labelBuf);
+            gl.enableVertexAttribArray(loc.label.aPos); gl.vertexAttribPointer(loc.label.aPos, 2, gl.FLOAT, false, 16, 0);
+            gl.enableVertexAttribArray(loc.label.aUv); gl.vertexAttribPointer(loc.label.aUv, 2, gl.FLOAT, false, 16, 8);
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
+
+            if (cometRibbons.length > 0) {
+              gl.useProgram(cometProg);
+              gl.uniform2f(loc.comet.uRes, W, H);
+              gl.bindBuffer(gl.ARRAY_BUFFER, cometRibbons[0].buf);
+              gl.enableVertexAttribArray(loc.comet.aPos); gl.vertexAttribPointer(loc.comet.aPos, 2, gl.FLOAT, false, 28, 0);
+              gl.enableVertexAttribArray(loc.comet.aUv); gl.vertexAttribPointer(loc.comet.aUv, 2, gl.FLOAT, false, 28, 8);
+              gl.enableVertexAttribArray(loc.comet.aCol); gl.vertexAttribPointer(loc.comet.aCol, 3, gl.FLOAT, false, 28, 16);
+              gl.uniform1f(loc.comet.uHead, 0.0);
+              gl.uniform1f(loc.comet.uTail, 1.0);
+              gl.drawArrays(gl.TRIANGLES, 0, 3);
+            }
+
+            gl.useProgram(dotProg);
+            gl.uniform2f(loc.dot.uRes, W, H);
+            gl.uniform1f(loc.dot.uDpr, effDpr);
+            gl.uniform1f(loc.dot.uAlpha, 0.0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, dotPosBuf); gl.enableVertexAttribArray(loc.dot.aPos); gl.vertexAttribPointer(loc.dot.aPos, 2, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, dotSizeBuf); gl.enableVertexAttribArray(loc.dot.aSize); gl.vertexAttribPointer(loc.dot.aSize, 1, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, dotColBuf); gl.enableVertexAttribArray(loc.dot.aCol); gl.vertexAttribPointer(loc.dot.aCol, 3, gl.FLOAT, false, 0, 0);
+            gl.drawArrays(gl.POINTS, 0, 1);
+
+            gl.useProgram(morphProg);
+            gl.bindBuffer(gl.ARRAY_BUFFER, morphStarBuf); gl.enableVertexAttribArray(loc.morph.aStarPos); gl.vertexAttribPointer(loc.morph.aStarPos, 2, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, morphMidBuf); gl.enableVertexAttribArray(loc.morph.aMidPos); gl.vertexAttribPointer(loc.morph.aMidPos, 2, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, morphArchBuf); gl.enableVertexAttribArray(loc.morph.aArchPos); gl.vertexAttribPointer(loc.morph.aArchPos, 2, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, morphEdgeBuf); gl.enableVertexAttribArray(loc.morph.aEdge); gl.vertexAttribPointer(loc.morph.aEdge, 1, gl.FLOAT, false, 0, 0);
+            gl.uniform2f(loc.morph.uRes, W, H);
+            gl.uniform1f(loc.morph.uScale, archBaseScale);
+            gl.uniform1f(loc.morph.uMorph, 0.5);
+            gl.uniform1f(loc.morph.uTiltX, 0.0);
+            gl.uniform2f(loc.morph.uOffsetPx, 0.0, 0.0);
+            gl.uniform1f(loc.morph.uAlpha, 0.0);
+            gl.uniform1f(loc.morph.uBloomFill, 1.0);
+            gl.uniform1f(loc.morph.uGlint, 0.0);
+            gl.uniform1f(loc.morph.uArchMix, 0.5);
+            gl.uniform1f(loc.morph.uSheenPhase, 0.0);
+            gl.drawArrays(gl.TRIANGLES, 0, 3);
+
+            gl.flush();
+            gl.clearColor(0.0, 0.0, 0.0, 0.0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+          }
+          try { warmupShaders(); } catch {}
+
+          let disposed = false;
+          let converging = false;
+          let convergeStartTime = 0;
+          let convergedNotified = false;
+          let launchStarted = false;
+          let launchTime = 0;
+          let hideLogo = false;
+          let logoClearedNotified = false;
+          let readyNotified = false;
+          let timeoutNotified = false;
+          let lastNow = performance.now();
+          let smoothDt = 1 / 60;
+          let t = 0;
+          let rafId = 0;
+
+          function render(now) {
+            if (disposed) return;
+            const rawDt = Math.max(0, (now - lastNow) / 1000);
+            lastNow = now;
+            // Strictly clamped + smoothed dt prevents cold-start stalls and frame-jitter spikes during morph
+            const clampedDt = Math.min(rawDt, 0.025);
+            smoothDt = smoothDt * 0.55 + clampedDt * 0.45;
+            t += smoothDt;
+
+            if (!launchStarted) {
+              if (!readyNotified && t >= MIN_LAUNCH_AT) {
+                readyNotified = true;
+                hooks.onReadyToLaunch();
+              }
+              if (!timeoutNotified && t >= HOLD_TIMEOUT_AT) {
+                timeoutNotified = true;
+                hooks.onHoldTimeout();
+              }
+            }
+
+            gl.clearColor(0.0, 0.0, 0.0, 0.0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+            const dotRingAlpha = t < 2.10 ? 0.0 : (t < 3.05 ? easeOutCubic((t - 2.10) / 0.95) : 1.0);
+            const launchElapsed = launchStarted ? t - launchTime : 0.0;
+            const warmMix = launchStarted ? easeInOutCubic(launchElapsed / LAUNCH_FADE_DUR) : 0.0;
+            const bgAlpha = launchStarted ? 1.0 - easeInOutCubic(launchElapsed / LAUNCH_FADE_DUR) : 1.0;
+            const bgRot = t >= 2.10 ? (t - 2.10) * 0.45 : 0.0;
+
+            if (bgAlpha > 0.004) {
+              gl.useProgram(bgProg);
+              gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
+              gl.enableVertexAttribArray(loc.bg.aPos);
+              gl.vertexAttribPointer(loc.bg.aPos, 2, gl.FLOAT, false, 0, 0);
+              gl.uniform2f(loc.bg.uRes, W, H);
+              gl.uniform1f(loc.bg.uDotRingAlpha, dotRingAlpha * (1.0 - warmMix * 0.55));
+              gl.uniform1f(loc.bg.uWarmMix, warmMix);
+              gl.uniform1f(loc.bg.uBgAlpha, bgAlpha);
+              gl.uniform1f(loc.bg.uRot, bgRot);
+              gl.drawArrays(gl.TRIANGLES, 0, 3);
+            }
+
+            if (t < 3.15) {
+              const dimAll = t > 0.86 ? easeInOutCubic((t - 0.86) / 0.36) : 0;
+              const implodeP = t > 2.10 ? clamp01((t - 2.10) / 0.95) : 0;
+              const floatLift = t > 1.82 ? easeOutCubic((t - 1.82) / 0.32) : 0;
+              for (let i = 0; i < 118; i += 1) {
+                const tile = tiles[i];
+                const isLit = Boolean(tile.spec && t >= tile.spec.igniteAt);
+                let x = tile.cx, y = tile.cy, z = 0, rx = 0, ry = 0, rz = 0;
+                let scale = Math.max(0, easeOutBack((t - tile.waveDelay) / 0.34));
+                let alpha = clamp01((t - tile.waveDelay) / 0.22) * (isLit ? 1.0 : lerp(0.95, 0.24, dimAll));
+                let hi = 0, r = 0.5, g = 0.6, b = 0.9, sheen = 2.5;
+                if (isLit) {
+                  const lp = clamp01((t - tile.spec.igniteAt) / 0.28);
+                  hi = lp;
+                  scale = lerp(1.0, 1.10, easeOutBack(lp)) + floatLift * 0.02;
+                  y -= floatLift * 4.0;
+                  z = 36 * lp + floatLift * 18;
+                  r = tile.spec.col[0]; g = tile.spec.col[1]; b = tile.spec.col[2];
+                  sheen = lerp(-1.4, 1.5, ((t - tile.spec.igniteAt) * 0.85) % 1.0);
+                  if (t > 2.10) {
+                    const sp = easeInCubic((t - 2.10) / 0.45);
+                    x = lerp(x, 0, sp * 0.28); y = lerp(y, 0, sp * 0.28); z += sp * 120;
+                    scale *= 1.0 - sp * 0.68; alpha *= 1.0 - sp;
+                  }
+                } else if (implodeP > 0) {
+                  const ip = easeInCubic(clamp01((implodeP - tile.seed * 0.14) / 0.86));
+                  const ang = ip * tile.spinZ * 1.1, radS = lerp(1.0, 0.06, ip);
+                  x = (tile.cx * Math.cos(ang) - tile.cy * Math.sin(ang)) * radS;
+                  y = (tile.cx * Math.sin(ang) + tile.cy * Math.cos(ang)) * radS;
+                  z = -ip * (280 + tile.seed * 420);
+                  rx = ip * tile.spinX * 2.4; ry = ip * tile.spinY * 2.4; rz = ang;
+                  scale = lerp(1.0, 0.35, ip); alpha *= 1.0 - ip;
+                }
+                instPosData[i * 3] = x; instPosData[i * 3 + 1] = y; instPosData[i * 3 + 2] = z;
+                instRotData[i * 3] = rx; instRotData[i * 3 + 1] = ry; instRotData[i * 3 + 2] = rz;
+                instMetaData[i * 4] = i; instMetaData[i * 4 + 1] = scale; instMetaData[i * 4 + 2] = alpha; instMetaData[i * 4 + 3] = hi;
+                instColData[i * 4] = r; instColData[i * 4 + 1] = g; instColData[i * 4 + 2] = b; instColData[i * 4 + 3] = sheen;
+              }
+              gl.useProgram(tileProg);
+              gl.uniform2f(loc.tile.uRes, W, H);
+              gl.uniform1f(loc.tile.uTileSize, tileSize);
+              gl.activeTexture(gl.TEXTURE0);
+              gl.bindTexture(gl.TEXTURE_2D, elementsTex);
+              gl.uniform1i(loc.tile.uAtlas, 0);
+              gl.bindBuffer(gl.ARRAY_BUFFER, quadBuf);
+              gl.enableVertexAttribArray(loc.tile.aCorner);
+              gl.vertexAttribPointer(loc.tile.aCorner, 2, gl.FLOAT, false, 0, 0);
+              vertexAttribDivisor(loc.tile.aCorner, 0);
+              const bindInst = (buf, aLoc, data, size) => {
+                gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+                gl.bufferSubData(gl.ARRAY_BUFFER, 0, data);
+                gl.enableVertexAttribArray(aLoc);
+                gl.vertexAttribPointer(aLoc, size, gl.FLOAT, false, 0, 0);
+                vertexAttribDivisor(aLoc, 1);
+              };
+              bindInst(instPosBuf, loc.tile.aInstPos, instPosData, 3);
+              bindInst(instRotBuf, loc.tile.aInstRot, instRotData, 3);
+              bindInst(instMetaBuf, loc.tile.aInstMeta, instMetaData, 4);
+              bindInst(instColBuf, loc.tile.aInstCol, instColData, 4);
+              drawArraysInstanced(gl.TRIANGLES, 0, 6, 118);
+              vertexAttribDivisor(loc.tile.aInstPos, 0);
+              vertexAttribDivisor(loc.tile.aInstRot, 0);
+              vertexAttribDivisor(loc.tile.aInstMeta, 0);
+              vertexAttribDivisor(loc.tile.aInstCol, 0);
+
+              if (t >= 0.98 && t < 2.15) {
+                const fadeOut = t > 1.88 ? 1.0 - easeOutCubic((t - 1.88) / 0.26) : 1.0;
+                const qw = 200, qh = 25;
+                for (let i = 0; i < tiles.length; i += 1) {
+                  const tile = tiles[i];
+                  if (!tile.spec || t < tile.spec.igniteAt + 0.06) continue;
+                  const a = easeOutCubic((t - tile.spec.igniteAt - 0.06) / 0.22) * fadeOut;
+                  if (a <= 0.01) continue;
+                  const half = tileSize * 0.56;
+                  let sx = tile.cx, sy = tile.cy, ex = sx, ey = sy, lx = sx;
+                  if (tile.spec.side === 'right') { sx += half; ex = sx + 14; lx = ex + 6 + qw / 2; }
+                  else if (tile.spec.side === 'top') { sy -= half; ey = sy - 16; lx = ex; }
+                  else { sx -= half; ex = sx - 14; lx = ex - 6 - qw / 2; }
+                  const ly = tile.spec.side === 'top' ? ey - 14 : ey;
+                  gl.useProgram(lineProg);
+                  gl.uniform2f(loc.line.uRes, W, H);
+                  gl.uniform4f(loc.line.uCol, tile.spec.glow[0], tile.spec.glow[1], tile.spec.glow[2], a * 0.95);
+                  lineVerts[0] = sx; lineVerts[1] = sy; lineVerts[2] = ex; lineVerts[3] = ey;
+                  gl.bindBuffer(gl.ARRAY_BUFFER, lineBuf);
+                  gl.bufferSubData(gl.ARRAY_BUFFER, 0, lineVerts);
+                  gl.enableVertexAttribArray(loc.line.aPos);
+                  gl.vertexAttribPointer(loc.line.aPos, 2, gl.FLOAT, false, 0, 0);
+                  gl.uniform1f(loc.line.uIsPoint, 0.0);
+                  gl.drawArrays(gl.LINES, 0, 2);
+                  gl.uniform1f(loc.line.uIsPoint, 1.0);
+                  gl.drawArrays(gl.POINTS, 1, 1);
+
+                  const v0 = tile.spec.idx / 5.0, v1 = (tile.spec.idx + 1) / 5.0;
+                  gl.useProgram(labelProg);
+                  gl.uniform2f(loc.label.uRes, W, H);
+                  gl.uniform1f(loc.label.uAlpha, a);
+                  gl.activeTexture(gl.TEXTURE0);
+                  gl.bindTexture(gl.TEXTURE_2D, labelsTex);
+                  gl.uniform1i(loc.label.uTex, 0);
+                  labelVerts[0] = lx - qw/2; labelVerts[1] = ly - qh/2; labelVerts[2] = 0; labelVerts[3] = v0;
+                  labelVerts[4] = lx + qw/2; labelVerts[5] = ly - qh/2; labelVerts[6] = 1; labelVerts[7] = v0;
+                  labelVerts[8] = lx - qw/2; labelVerts[9] = ly + qh/2; labelVerts[10] = 0; labelVerts[11] = v1;
+                  labelVerts[12] = lx + qw/2; labelVerts[13] = ly - qh/2; labelVerts[14] = 1; labelVerts[15] = v0;
+                  labelVerts[16] = lx + qw/2; labelVerts[17] = ly + qh/2; labelVerts[18] = 1; labelVerts[19] = v1;
+                  labelVerts[20] = lx - qw/2; labelVerts[21] = ly + qh/2; labelVerts[22] = 0; labelVerts[23] = v1;
+                  gl.bindBuffer(gl.ARRAY_BUFFER, labelBuf);
+                  gl.bufferSubData(gl.ARRAY_BUFFER, 0, labelVerts);
+                  gl.enableVertexAttribArray(loc.label.aPos); gl.vertexAttribPointer(loc.label.aPos, 2, gl.FLOAT, false, 16, 0);
+                  gl.enableVertexAttribArray(loc.label.aUv); gl.vertexAttribPointer(loc.label.aUv, 2, gl.FLOAT, false, 16, 8);
+                  gl.drawArrays(gl.TRIANGLES, 0, 6);
+                }
+              }
+            }
+
+            if (t >= 2.10 && t < 3.25) {
+              gl.blendFunc(gl.ONE, gl.ONE);
+              gl.useProgram(cometProg);
+              gl.uniform2f(loc.comet.uRes, W, H);
+              gl.enableVertexAttribArray(loc.comet.aPos); gl.enableVertexAttribArray(loc.comet.aUv); gl.enableVertexAttribArray(loc.comet.aCol);
+              const ct = t - 2.10;
+              for (let i = 0; i < cometRibbons.length; i += 1) {
+                const cm = cometRibbons[i];
+                const head = easeInOutSine((ct - cm.delay) / 0.82), tail = easeInCubic((ct - cm.delay - 0.16) / 0.78);
+                if (head <= 0.01 || tail >= 0.99) continue;
+                gl.bindBuffer(gl.ARRAY_BUFFER, cm.buf);
+                gl.vertexAttribPointer(loc.comet.aPos, 2, gl.FLOAT, false, 28, 0);
+                gl.vertexAttribPointer(loc.comet.aUv, 2, gl.FLOAT, false, 28, 8);
+                gl.vertexAttribPointer(loc.comet.aCol, 3, gl.FLOAT, false, 28, 16);
+                gl.uniform1f(loc.comet.uHead, head);
+                gl.uniform1f(loc.comet.uTail, tail);
+                gl.drawArrays(gl.TRIANGLES, 0, cm.count);
+              }
+              gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            }
+
+            if (t >= 2.12 && t < 3.45) {
+              const formP = clamp01((t - 2.12) / 0.92);
+              const meltOut = t > 2.90 ? 1.0 - easeInOutSine((t - 2.90) / 0.52) : 1.0;
+              for (let i = 0; i < starDots.length; i += 1) {
+                const d = starDots[i];
+                const du = easeInOutSine(clamp01((formP - d.delay) / (1 - d.delay)));
+                const rad = lerp(d.startRad, d.endRad * lerp(1.0, 0.72, clamp01((t - 2.90) / 0.52)), du);
+                const ang = d.endAng + (1 - du) * d.swirlDir;
+                dotPosArr[i * 2] = Math.cos(ang) * rad;
+                dotPosArr[i * 2 + 1] = Math.sin(ang) * rad;
+                dotSizeArr[i] = d.size * (0.84 + 0.22 * Math.sin(t * 7.5 + d.phase)) * (du > 0 ? lerp(1.15, 0.65, clamp01((t - 2.90) / 0.52)) : 0);
+                dotColArr[i * 3] = d.col[0]; dotColArr[i * 3 + 1] = d.col[1]; dotColArr[i * 3 + 2] = d.col[2];
+              }
+              gl.blendFunc(gl.ONE, gl.ONE);
+              gl.useProgram(dotProg);
+              gl.uniform2f(loc.dot.uRes, W, H);
+              gl.uniform1f(loc.dot.uDpr, effDpr);
+              gl.uniform1f(loc.dot.uAlpha, meltOut * 0.96);
+              gl.bindBuffer(gl.ARRAY_BUFFER, dotPosBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dotPosArr);
+              gl.enableVertexAttribArray(loc.dot.aPos); gl.vertexAttribPointer(loc.dot.aPos, 2, gl.FLOAT, false, 0, 0);
+              gl.bindBuffer(gl.ARRAY_BUFFER, dotSizeBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dotSizeArr);
+              gl.enableVertexAttribArray(loc.dot.aSize); gl.vertexAttribPointer(loc.dot.aSize, 1, gl.FLOAT, false, 0, 0);
+              gl.bindBuffer(gl.ARRAY_BUFFER, dotColBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, dotColArr);
+              gl.enableVertexAttribArray(loc.dot.aCol); gl.vertexAttribPointer(loc.dot.aCol, 3, gl.FLOAT, false, 0, 0);
+              gl.drawArrays(gl.POINTS, 0, starDots.length);
+              gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+            }
+
+            if (t >= 2.80 && !launchStarted && !hideLogo) {
+              const bloomFill = t >= 4.05 ? 1.0 : easeInOutSine((t - 2.80) / 0.52);
+              const fillIn = t >= 4.05 ? 1.0 : easeInOutSine((t - 2.80) / 0.46);
+              const starGlint = t >= 2.88 && t <= 3.40 ? Math.sin(((t - 2.88) / 0.52) * Math.PI) * 0.75 : 0.0;
+              const morph = t >= 4.05 ? 1.0 : (t >= 3.25 ? easeInOutSine((t - 3.25) / 0.80) : 0.0);
+              const archMix = t >= 4.00 ? 1.0 : (t >= 3.25 ? easeInOutSine((t - 3.25) / 0.75) : 0.0);
+              const morphGlint = t >= 3.25 && t <= 4.05 ? Math.sin(morph * Math.PI) * 0.45 : 0.0;
+              const glint = Math.max(starGlint, morphGlint);
+              const morphRot = t >= 3.25 && t < 4.05 ? -Math.sin(morph * Math.PI) * 0.14 : 0.0;
+              const morphScale = t >= 3.25 && t < 4.05 ? (1.0 - 0.06 * Math.sin(morph * Math.PI)) : 1.0;
+
+              // Subtle idle breathing: scale 1.0 <-> 1.03 + periodic diagonal sheen sweep
+              const breathScale = t >= 4.05 ? (1.015 + 0.015 * Math.sin((t - 4.05) * 2.4)) : 1.0;
+              const sheenCycle = t >= 4.05 ? (((t - 4.05) % 2.2) / 1.3) : clamp01((t - 3.45) / 0.60);
+              const sheen = sheenCycle <= 1.0 ? lerp(-1.5, 1.6, sheenCycle) : 2.6;
+
+              gl.useProgram(morphProg);
+              const bindMorph = (buf, aLoc, size) => {
+                gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+                gl.enableVertexAttribArray(aLoc);
+                gl.vertexAttribPointer(aLoc, size, gl.FLOAT, false, 0, 0);
+              };
+              bindMorph(morphStarBuf, loc.morph.aStarPos, 2);
+              bindMorph(morphMidBuf, loc.morph.aMidPos, 2);
+              bindMorph(morphArchBuf, loc.morph.aArchPos, 2);
+              bindMorph(morphEdgeBuf, loc.morph.aEdge, 1);
+              gl.uniform2f(loc.morph.uRes, W, H);
+              gl.uniform1f(loc.morph.uScale, archBaseScale * lerp(0.88, 1.0, fillIn) * morphScale * breathScale);
+              gl.uniform1f(loc.morph.uMorph, morph);
+              gl.uniform1f(loc.morph.uTiltX, morphRot);
+              gl.uniform2f(loc.morph.uOffsetPx, 0.0, 0.0);
+              gl.uniform1f(loc.morph.uAlpha, fillIn);
+              gl.uniform1f(loc.morph.uBloomFill, bloomFill);
+              gl.uniform1f(loc.morph.uGlint, glint);
+              gl.uniform1f(loc.morph.uArchMix, archMix);
+              gl.uniform1f(loc.morph.uSheenPhase, sheen);
+              gl.drawArrays(gl.TRIANGLES, 0, morphVertCount);
+            }
+
+            if (hideLogo && !logoClearedNotified) {
+              logoClearedNotified = true;
+              gl.flush();
+              if (hooks.onLogoCleared) hooks.onLogoCleared();
+            }
+            if (launchStarted && launchElapsed >= LAUNCH_FADE_DUR) {
+              hooks.onDone();
+              return;
+            }
+            rafId = requestAnimationFrame(render);
+          }
+
+          rafId = requestAnimationFrame(render);
+
+          return {
+            resize: (w, h, rawDpr) => { if (!disposed) layout(w, h, rawDpr); },
+            converge: () => { if (!converging && !launchStarted) { converging = true; convergeStartTime = t; } },
+            launch: () => { if (!launchStarted) { launchStarted = true; launchTime = t; } },
+            clearLogo: () => { hideLogo = true; },
+            dispose: () => {
+              if (disposed) return;
+              disposed = true;
+              if (rafId) { cancelAnimationFrame(rafId); rafId = 0; }
+              try {
+                const loseExt = gl.getExtension('WEBGL_lose_context');
+                if (loseExt) loseExt.loseContext();
+              } catch {}
+            },
+          };
+        }
+
+        function findLandingAnchor() {
+          for (let i = 0; i < LANDING_SELECTORS.length; i += 1) {
+            const el = document.querySelector(LANDING_SELECTORS[i]);
+            if (!el) continue;
+            const r = el.getBoundingClientRect();
+            if (r.width > 0 && r.height > 0 && r.width <= 80 && r.height <= 80) {
+              return { el, rect: r };
+            }
+          }
+          return null;
+        }
+
+        function isStudioReady() {
+          const root = document.getElementById('root');
+          return Boolean(
+            root &&
+            root.firstElementChild &&
+            document.documentElement.hasAttribute('data-ag-cs-style') &&
+            globalThis.__agCsStaticUiStarted
+          );
+        }
+
+        const overlay = document.createElement('div');
+        overlay.id = 'ag-splash-overlay';
+        overlay.setAttribute('role', 'status');
+        overlay.setAttribute('aria-label', 'Antigravity Splash');
+        overlay.innerHTML = [
+          '<canvas class="ag-sp-canvas"></canvas>',
+          '<button type="button" class="ag-sp-skip" aria-label="Skip intro">ESC 跳过</button>',
+        ].join('');
+
+        function resolveAnchorColor(el) {
+          try {
+            const candidates = [];
+            if (el) {
+              const p = el.querySelector && el.querySelector('path');
+              if (p) candidates.push(p);
+              candidates.push(el);
+            }
+            for (let i = 0; i < candidates.length; i += 1) {
+              const cs = getComputedStyle(candidates[i]);
+              const fill = cs && cs.fill;
+              if (fill && fill !== 'none' && fill !== 'transparent' && fill.indexOf('url(') === -1) {
+                return fill;
+              }
+            }
+            if (el) {
+              const col = getComputedStyle(el).color;
+              if (col && col !== 'none' && col !== 'transparent') return col;
+            }
+          } catch {}
+          return '#4285F4';
+        }
+
+        // Dual-layer flight hero mounted directly on document.body (color base + blue crossfade overlay)
+        function createSharedHeroEl(targetFill) {
+          const agPath = 'M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z';
+          const fillCol = targetFill || '#4285F4';
+          const wrap = document.createElement('div');
+          wrap.id = 'ag-shared-hero';
+          wrap.setAttribute('aria-hidden', 'true');
+          wrap.innerHTML = [
+            '<svg class="ag-hero-color" width="100%" height="100%" viewBox="0 0 180 180" style="position:absolute;inset:0;display:block;width:100%;height:100%;">',
+            '<defs>',
+            '  <linearGradient id="ag-official-base" x1="18%" y1="90%" x2="82%" y2="12%">',
+            '    <stop offset="0%" stop-color="#3b82f6"/>',
+            '    <stop offset="50%" stop-color="#2563eb"/>',
+            '    <stop offset="100%" stop-color="#3b82f6"/>',
+            '  </linearGradient>',
+            '  <radialGradient id="ag-official-red" cx="62%" cy="16%" r="42%">',
+            '    <stop offset="0%" stop-color="#ea4335"/>',
+            '    <stop offset="100%" stop-color="#ea4335" stop-opacity="0"/>',
+            '  </radialGradient>',
+            '  <radialGradient id="ag-official-yellow" cx="44%" cy="16%" r="36%">',
+            '    <stop offset="0%" stop-color="#fbbc05"/>',
+            '    <stop offset="100%" stop-color="#fbbc05" stop-opacity="0"/>',
+            '  </radialGradient>',
+            '  <radialGradient id="ag-official-green" cx="35%" cy="42%" r="34%">',
+            '    <stop offset="0%" stop-color="#34a853" stop-opacity="0.92"/>',
+            '    <stop offset="100%" stop-color="#34a853" stop-opacity="0"/>',
+            '  </radialGradient>',
+            '  <clipPath id="ag-official-clip">',
+            '    <path d="' + agPath + '"/>',
+            '  </clipPath>',
+            '</defs>',
+            '<g clip-path="url(#ag-official-clip)">',
+            '  <rect width="180" height="180" fill="url(#ag-official-base)"/>',
+            '  <rect width="180" height="180" fill="url(#ag-official-green)"/>',
+            '  <rect width="180" height="180" fill="url(#ag-official-yellow)"/>',
+            '  <rect width="180" height="180" fill="url(#ag-official-red)"/>',
+            '</g>',
+            '</svg>',
+            '<svg class="ag-hero-blue" width="100%" height="100%" viewBox="0 0 180 180" style="position:absolute;inset:0;display:block;width:100%;height:100%;opacity:0;will-change:opacity;">',
+            '  <path d="' + agPath + '" fill="' + fillCol + '"/>',
+            '</svg>',
+          ].join('');
+          return wrap;
+        }
+
+        const mount = () => {
+          if (!document.body) {
+            requestAnimationFrame(mount);
+            return;
+          }
+          document.body.appendChild(overlay);
+          startSplash();
+        };
+
+        const startSplash = () => {
+          let canvas = overlay.querySelector('.ag-sp-canvas');
+          const skipBtn = overlay.querySelector('.ag-sp-skip');
+          const root = document.getElementById('root');
+
+          let worker = null;
+          let workerUrl = '';
+          let mainRenderer = null;
+          let sharedHero = null;
+          let anchorEl = null;
+          let pollTimer = 0;
+          let launchDelayTimer = 0;
+          let handoffRaf = 0;
+          let clearLogoTimer = 0;
+          let onLogoClearedWaiter = null;
+          let hardTimer = 0;
+          let fadeTimer = 0;
+          let resizeTimer = 0;
+          let finished = false;
+          let launchScheduled = false;
+          let launched = false;
+          let fadingOut = false;
+          let readyToLaunch = false;
+
+          const clearRootInline = () => {
+            if (!root) return;
+            root.style.transform = '';
+            root.style.opacity = '';
+            root.style.transition = '';
+            root.style.willChange = '';
+          };
+
+          const cleanup = () => {
+            if (finished) return;
+            finished = true;
+            if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
+            if (launchDelayTimer) { clearTimeout(launchDelayTimer); launchDelayTimer = 0; }
+            if (handoffRaf) { cancelAnimationFrame(handoffRaf); handoffRaf = 0; }
+            if (clearLogoTimer) { clearTimeout(clearLogoTimer); clearLogoTimer = 0; }
+            onLogoClearedWaiter = null;
+            if (hardTimer) { clearTimeout(hardTimer); hardTimer = 0; }
+            if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = 0; }
+            if (resizeTimer) { clearTimeout(resizeTimer); resizeTimer = 0; }
+            window.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('resize', onResize);
+            if (anchorEl) {
+              anchorEl.style.visibility = '';
+              anchorEl = null;
+            }
+            if (sharedHero) {
+              sharedHero.remove();
+              sharedHero = null;
+            }
+            if (typeof globalThis.__agTriggerStudioBoot === 'function') {
+              globalThis.__agTriggerStudioBoot();
+            }
+            clearRootInline();
+            overlay.remove();
+            const hmStart = document.getElementById('hm-start');
+            if (hmStart) hmStart.remove();
+            if (worker) {
+              try { worker.postMessage({ type: 'dispose' }); } catch {}
+              try { worker.terminate(); } catch {}
+              worker = null;
+            }
+            if (workerUrl) {
+              try { URL.revokeObjectURL(workerUrl); } catch {}
+              workerUrl = '';
+            }
+            if (mainRenderer) {
+              mainRenderer.dispose();
+              mainRenderer = null;
+            }
+          };
+
+          const beginGracefulFadeOut = () => {
+            if (finished || launched || launchScheduled || fadingOut) return;
+            fadingOut = true;
+            if (pollTimer) { clearInterval(pollTimer); pollTimer = 0; }
+            overlay.classList.add('ag-sp-fade');
+            fadeTimer = setTimeout(cleanup, FADE_OUT_MS + 40);
+          };
+
+          const beginBodyMountedFlight = (fallbackEl) => {
+            if (finished || launched || fadingOut) return;
+            launched = true;
+
+            const hit = findLandingAnchor();
+            const targetEl = hit ? hit.el : fallbackEl;
+            if (!targetEl) {
+              beginGracefulFadeOut();
+              return;
+            }
+            const targetRect = hit ? hit.rect : targetEl.getBoundingClientRect();
+            if (!(targetRect.width > 0 && targetRect.height > 0 && targetRect.width <= 80 && targetRect.height <= 80)) {
+              beginGracefulFadeOut();
+              return;
+            }
+
+            const W = Math.max(1, window.innerWidth);
+            const H = Math.max(1, window.innerHeight);
+            const startSize = Math.min(W, H) * ARCH_RATIO * SVG_RATIO;
+            const fromX = W / 2 - startSize / 2;
+            const fromY = H / 2 - startSize / 2;
+            const toX = targetRect.left + targetRect.width / 2 - startSize / 2;
+            const toY = targetRect.top + targetRect.height / 2 - startSize / 2;
+            const targetScale = targetRect.width / Math.max(1, startSize);
+
+            // Step 1: Mount flying hero div directly on document.body (outside fading overlay)
+            const fromTf = 'translate3d(' + fromX.toFixed(2) + 'px, ' + fromY.toFixed(2) + 'px, 0) scale(1)';
+            const toTf = 'translate3d(' + toX.toFixed(2) + 'px, ' + toY.toFixed(2) + 'px, 0) scale(' + targetScale.toFixed(4) + ')';
+            const targetFill = resolveAnchorColor(targetEl);
+            sharedHero = createSharedHeroEl(targetFill);
+            const blueLayer = sharedHero.querySelector('.ag-hero-blue');
+            sharedHero.style.width = startSize.toFixed(2) + 'px';
+            sharedHero.style.height = startSize.toFixed(2) + 'px';
+            sharedHero.style.transition = 'none';
+            sharedHero.style.transform = fromTf;
+            document.body.appendChild(sharedHero);
+
+            // Force reflow so browser commits starting frame before 2-rAF rasterization wait
+            void sharedHero.getBoundingClientRect();
+
+            // Step 2: Wait 2 rAF frames to guarantee #ag-shared-hero is rasterized on screen.
+            handoffRaf = requestAnimationFrame(() => {
+              if (finished) return;
+              handoffRaf = requestAnimationFrame(() => {
+                handoffRaf = 0;
+                if (finished) return;
+
+                // Step 4: Trigger fade + GPU-composited flight in the same frame after logoCleared (or 60ms timeout)
+                let takeoffStarted = false;
+                const triggerTakeoff = () => {
+                  if (finished || takeoffStarted) return;
+                  takeoffStarted = true;
+                  if (clearLogoTimer) { clearTimeout(clearLogoTimer); clearLogoTimer = 0; }
+                  onLogoClearedWaiter = null;
+
+                  anchorEl = targetEl;
+                  anchorEl.style.visibility = 'hidden';
+
+                  overlay.style.transition = 'opacity 460ms cubic-bezier(0.22, 1, 0.36, 1) 40ms';
+                  overlay.style.opacity = '0';
+                  overlay.style.pointerEvents = 'none';
+
+                  if (blueLayer) {
+                    if (typeof blueLayer.animate === 'function') {
+                      blueLayer.animate(
+                        [{ opacity: 0 }, { opacity: 1 }],
+                        {
+                          delay: 70,
+                          duration: 430,
+                          easing: 'cubic-bezier(0.35, 0, 0.25, 1)',
+                          fill: 'forwards',
+                        }
+                      );
+                    } else {
+                      blueLayer.style.transition = 'opacity 430ms cubic-bezier(0.35, 0, 0.25, 1) 70ms';
+                      blueLayer.style.opacity = '1';
+                    }
+                  }
+
+                  if (typeof sharedHero.animate === 'function') {
+                    const anim = sharedHero.animate(
+                      [{ transform: fromTf }, { transform: toTf }],
+                      {
+                        duration: FLIGHT_DUR_MS,
+                        easing: 'cubic-bezier(0.22, 1, 0.36, 1)',
+                        fill: 'forwards',
+                      }
+                    );
+                    anim.onfinish = cleanup;
+                    fadeTimer = setTimeout(cleanup, FLIGHT_DUR_MS + 400);
+                  } else {
+                    sharedHero.style.transition = 'transform ' + FLIGHT_DUR_MS + 'ms cubic-bezier(0.22, 1, 0.36, 1)';
+                    sharedHero.style.transform = toTf;
+                    const onDone = (ev) => {
+                      if (ev && ev.propertyName && ev.propertyName !== 'transform') return;
+                      cleanup();
+                    };
+                    sharedHero.addEventListener('transitionend', onDone);
+                    fadeTimer = setTimeout(cleanup, FLIGHT_DUR_MS + 400);
+                  }
+                };
+
+                // Step 3: Ask Worker (or main fallback) to stop drawing WebGL A-logo, keeping background canvas.
+                onLogoClearedWaiter = triggerTakeoff;
+                clearLogoTimer = setTimeout(triggerTakeoff, 60);
+                if (worker) {
+                  try {
+                    worker.postMessage({ type: 'clearLogo' });
+                  } catch {
+                    triggerTakeoff();
+                  }
+                } else if (mainRenderer) {
+                  mainRenderer.clearLogo();
+                } else {
+                  triggerTakeoff();
+                }
+              });
+            });
+          };
+
+          let lastAnchorRect = null;
+          pollTimer = setInterval(() => {
+            if (finished || launchScheduled || launched || fadingOut) return;
+            if (!readyToLaunch || !isStudioReady()) return;
+            const hit = findLandingAnchor();
+            if (!hit) {
+              lastAnchorRect = null;
+              return;
+            }
+            const r = hit.rect;
+            const stable = lastAnchorRect &&
+              Math.abs(r.left - lastAnchorRect.left) < 1 &&
+              Math.abs(r.top - lastAnchorRect.top) < 1 &&
+              Math.abs(r.width - lastAnchorRect.width) < 1;
+            lastAnchorRect = { left: r.left, top: r.top, width: r.width };
+            if (!stable) return;
+            launchScheduled = true;
+            clearInterval(pollTimer);
+            pollTimer = 0;
+            launchDelayTimer = setTimeout(() => {
+              launchDelayTimer = 0;
+              beginBodyMountedFlight(hit.el);
+            }, LAUNCH_DELAY_MS);
+          }, POLL_INTERVAL_MS);
+
+          const onKeyDown = (e) => {
+            if (e.key === 'Escape') cleanup();
+          };
+          const onResize = () => {
+            if (finished) return;
+            if (resizeTimer) clearTimeout(resizeTimer);
+            resizeTimer = setTimeout(() => {
+              resizeTimer = 0;
+              if (finished) return;
+              const w = window.innerWidth;
+              const h = window.innerHeight;
+              const dpr = window.devicePixelRatio || 1;
+              if (worker) {
+                try { worker.postMessage({ type: 'resize', w, h, dpr }); } catch {}
+              } else if (mainRenderer) {
+                mainRenderer.resize(w, h, dpr);
+              }
+            }, RESIZE_DEBOUNCE_MS);
+          };
+
+          skipBtn.addEventListener('click', cleanup);
+          window.addEventListener('keydown', onKeyDown);
+          window.addEventListener('resize', onResize);
+          hardTimer = setTimeout(cleanup, HARD_TIMEOUT_MS);
+
+          const startMainFallback = () => {
+            if (finished) return;
+            if (worker) {
+              try { worker.terminate(); } catch {}
+              worker = null;
+            }
+            if (workerUrl) {
+              try { URL.revokeObjectURL(workerUrl); } catch {}
+              workerUrl = '';
+            }
+            const freshCanvas = document.createElement('canvas');
+            freshCanvas.className = 'ag-sp-canvas';
+            canvas.replaceWith(freshCanvas);
+            canvas = freshCanvas;
+            const atlases = bakeAtlases();
+            mainRenderer = createSplashRenderer(
+              canvas,
+              window.innerWidth,
+              window.innerHeight,
+              window.devicePixelRatio || 1,
+              atlases.elAtlas,
+              atlases.lblAtlas,
+              ELEMENTS,
+              {
+                onReadyToLaunch: () => {
+                  readyToLaunch = true;
+                  if (typeof globalThis.__agTriggerStudioBoot === 'function') globalThis.__agTriggerStudioBoot();
+                },
+                onHoldTimeout: () => { beginGracefulFadeOut(); },
+                onLogoCleared: () => {
+                  if (onLogoClearedWaiter) {
+                    const fn = onLogoClearedWaiter;
+                    onLogoClearedWaiter = null;
+                    fn();
+                  }
+                },
+                onDone: () => { if (!launched) cleanup(); },
+                onError: () => { cleanup(); },
+              }
+            );
+            if (!mainRenderer) cleanup();
+          };
+
+          const canUseWorker =
+            typeof Worker === 'function' &&
+            typeof Blob === 'function' &&
+            typeof URL !== 'undefined' &&
+            typeof URL.createObjectURL === 'function' &&
+            typeof canvas.transferControlToOffscreen === 'function';
+
+          if (canUseWorker) {
+            try {
+              const atlases = bakeAtlases();
+              const workerSrc = [
+                'const createSplashRenderer = ' + createSplashRenderer.toString() + ';',
+                'let renderer = null;',
+                'self.onmessage = (ev) => {',
+                '  const msg = ev.data;',
+                '  if (!msg) return;',
+                '  if (msg.type === "init") {',
+                '    renderer = createSplashRenderer(msg.canvas, msg.w, msg.h, msg.dpr, msg.elAtlas, msg.lblAtlas, msg.elements, {',
+                '      onReadyToLaunch: () => self.postMessage({ type: "readyToLaunch" }),',
+                '      onHoldTimeout: () => self.postMessage({ type: "holdTimeout" }),',
+                '      onLogoCleared: () => self.postMessage({ type: "logoCleared" }),',
+                '      onDone: () => self.postMessage({ type: "done" }),',
+                '      onError: (err) => self.postMessage({ type: "error", err }),',
+                '    });',
+                '  } else if (msg.type === "resize" && renderer) {',
+                '    renderer.resize(msg.w, msg.h, msg.dpr);',
+                '  } else if (msg.type === "clearLogo" && renderer) {',
+                '    renderer.clearLogo();',
+                '  } else if (msg.type === "launch" && renderer) {',
+                '    renderer.launch();',
+                '  } else if (msg.type === "dispose" && renderer) {',
+                '    renderer.dispose();',
+                '    renderer = null;',
+                '  }',
+                '};',
+              ].join('\n');
+              workerUrl = URL.createObjectURL(new Blob([workerSrc], { type: 'text/javascript' }));
+              worker = new Worker(workerUrl);
+              worker.onmessage = (ev) => {
+                const msg = ev.data;
+                if (!msg || finished) return;
+                if (msg.type === 'readyToLaunch') {
+                  readyToLaunch = true;
+                  if (typeof globalThis.__agTriggerStudioBoot === 'function') globalThis.__agTriggerStudioBoot();
+                }
+                else if (msg.type === 'holdTimeout') beginGracefulFadeOut();
+                else if (msg.type === 'logoCleared') {
+                  if (onLogoClearedWaiter) {
+                    const fn = onLogoClearedWaiter;
+                    onLogoClearedWaiter = null;
+                    fn();
+                  }
+                }
+                else if (msg.type === 'done') { if (!launched) cleanup(); }
+                else if (msg.type === 'error') startMainFallback();
+              };
+              worker.onerror = () => startMainFallback();
+              const offscreen = canvas.transferControlToOffscreen();
+              worker.postMessage(
+                {
+                  type: 'init',
+                  canvas: offscreen,
+                  w: window.innerWidth,
+                  h: window.innerHeight,
+                  dpr: window.devicePixelRatio || 1,
+                  elAtlas: atlases.elAtlas,
+                  lblAtlas: atlases.lblAtlas,
+                  elements: ELEMENTS,
+                },
+                [offscreen, atlases.elAtlas.data.buffer, atlases.lblAtlas.data.buffer]
+              );
+            } catch {
+              startMainFallback();
+            }
+          } else {
+            startMainFallback();
+          }
+        };
+
+        mount();
+      })();
+    </script>"""
+
+_BG_TRANSPARENT_RE = re.compile(
+    r"(#root\s*\{[^}]*?)background-color\s*:\s*transparent\s*;",
+    re.DOTALL,
+)
+
+_HM_START_BLOCK_RE = re.compile(
+    r'<div\s+id="hm-start"[^>]*>.*?</div>\s*<style>.*?</style>\s*<script>.*?</script>',
+    re.DOTALL,
+)
+
+
+def patch_html(html: str) -> str:
+    """Inject static agy-claude-studio assets and 4-act splash into hub.zip/index.html."""
+    if 'data-ag-full-patch="1"' in html:
+        raise ValueError("index.html is already patched with patch_full.py")
+
+    patched, bg_count = _BG_TRANSPARENT_RE.subn(
+        r"\1background-color: #0B0E14;",
+        html,
+        count=1,
+    )
+    if bg_count != 1:
+        raise ValueError("Could not find #root { background-color: transparent; } in index.html")
+
+    css_link = (
+        f'    <link rel="preload" as="style" href="/{STUDIO_CSS_NAME}" onload="this.onload=null;this.rel=\'stylesheet\'" />\n'
+        f'    <noscript><link rel="stylesheet" href="/{STUDIO_CSS_NAME}" /></noscript>\n  </head>'
+    )
+    if "</head>" not in patched:
+        raise ValueError("Could not find </head> in index.html")
+    patched = patched.replace("</head>", css_link, 1)
+
+    replacement = (
+        '    <div id="hm-start" role="status" aria-hidden="true"></div>\n'
+        + build_splash_snippet(is_preview=False)
+        + f'\n    <script defer src="/{STUDIO_JS_NAME}"></script>'
+    )
+    patched, start_count = _HM_START_BLOCK_RE.subn(
+        lambda _m: replacement,
+        patched,
+        count=1,
+    )
+    if start_count != 1:
+        raise ValueError('Could not find <div id="hm-start"> block in index.html')
+
+    return patched
+
+
+def _clone_zip_info(src):
+    import zipfile
+
+    info = zipfile.ZipInfo(filename=src.filename, date_time=src.date_time)
+    info.compress_type = src.compress_type
+    info.external_attr = src.external_attr
+    info.internal_attr = src.internal_attr
+    info.create_system = src.create_system
+    info.comment = src.comment
+    return info
+
+
+def patch_hub_zip(hub_bytes: bytes, studio_css: str, studio_js: str) -> bytes:
+    """Patch index.html and add ag-claude-studio.css/js into hub.zip."""
+    import io
+    import zipfile
+
+    out_buf = io.BytesIO()
+    with zipfile.ZipFile(io.BytesIO(hub_bytes), "r") as zin:
+        names = zin.namelist()
+        if "index.html" not in names:
+            raise FileNotFoundError("index.html not found inside hub.zip")
+        with zipfile.ZipFile(out_buf, "w") as zout:
+            for src_info in zin.infolist():
+                if src_info.filename in (STUDIO_CSS_NAME, STUDIO_JS_NAME):
+                    continue
+                dst_info = _clone_zip_info(src_info)
+                data = zin.read(src_info.filename)
+                if src_info.filename == "index.html":
+                    data = patch_html(data.decode("utf-8")).encode("utf-8")
+                zout.writestr(dst_info, data, compress_type=src_info.compress_type)
+            zout.writestr(STUDIO_CSS_NAME, studio_css.encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
+            zout.writestr(STUDIO_JS_NAME, studio_js.encode("utf-8"), compress_type=zipfile.ZIP_DEFLATED)
+    return out_buf.getvalue()
+
+
+def _find_hub_entry_name(names: list[str]) -> str:
+    if PREFERRED_HUB_PATH in names:
+        return PREFERRED_HUB_PATH
+    matches = [n for n in names if n.endswith("/hub.zip") or n == "hub.zip"]
+    if len(matches) == 1:
+        return matches[0]
+    if not matches:
+        raise ValueError("No hub.zip entry found in .hap archive")
+    raise ValueError(f"Multiple hub.zip entries found in .hap archive: {matches}")
+
+
+def patch_hap(input_hap: str, output_hap: str, studio_src_dir: str | None = None) -> dict:
+    """Repack input_hap into output_hap with static studio UI + WebGL2 single-anchor splash."""
+    import zipfile
+
+    if not os.path.isfile(input_hap):
+        raise FileNotFoundError(f"Input .hap not found: {input_hap}")
+
+    studio_css, studio_js = build_studio_assets(studio_src_dir)
+
+    tmp_path = output_hap + ".tmp"
+    try:
+        with zipfile.ZipFile(input_hap, "r") as zin:
+            hub_name = _find_hub_entry_name(zin.namelist())
+            entry_count = 0
+            with zipfile.ZipFile(tmp_path, "w", allowZip64=True) as zout:
+                for src_info in zin.infolist():
+                    dst_info = _clone_zip_info(src_info)
+                    if src_info.filename == hub_name:
+                        patched_hub = patch_hub_zip(zin.read(src_info.filename), studio_css, studio_js)
+                        zout.writestr(dst_info, patched_hub, compress_type=src_info.compress_type)
+                        hub_orig_size = src_info.file_size
+                        hub_new_size = len(patched_hub)
+                        hub_comp_type = src_info.compress_type
+                    else:
+                        with zin.open(src_info, "r") as src_f, zout.open(dst_info, "w") as dst_f:
+                            while True:
+                                chunk = src_f.read(COPY_CHUNK_SIZE)
+                                if not chunk:
+                                    break
+                                dst_f.write(chunk)
+                    entry_count += 1
+        os.replace(tmp_path, output_hap)
+    except Exception:
+        if os.path.exists(tmp_path):
+            os.remove(tmp_path)
+        raise
+
+    return {
+        "hub_name": hub_name,
+        "entry_count": entry_count,
+        "hub_orig_size": hub_orig_size,
+        "hub_new_size": hub_new_size,
+        "hub_compress_type": hub_comp_type,
+        "studio_css_size": len(studio_css.encode("utf-8")),
+        "studio_js_size": len(studio_js.encode("utf-8")),
+        "output_hap": output_hap,
+    }
+
+
+def patch_electron_utils_js(code: str) -> str:
+    """Patch dist/utils.js to keep native windowState persistence and fix HarmonyOS maximize timing."""
+    if "__agWindowPatchV2" in code:
+        raise ValueError("dist/utils.js is already patched with __agWindowPatchV2")
+
+    opts_target = (
+        "    const windowOptions = {\n"
+        "        ...(initialWindowState.x !== undefined && initialWindowState.y !== undefined\n"
+        "            ? { x: initialWindowState.x, y: initialWindowState.y }\n"
+        "            : {}),\n"
+        "        width: initialWindowState.width,\n"
+        "        height: initialWindowState.height,\n"
+        "        ...(initialWindowState.isFullScreen ? { fullscreen: true } : {}),\n"
+        "        ...(options?.inactive ? { show: false } : {}),\n"
+        "        minWidth: windowState_1.MIN_WINDOW_WIDTH,\n"
+        "        minHeight: windowState_1.MIN_WINDOW_HEIGHT,\n"
+        "        title: 'Antigravity',\n"
+        "        icon: getAppIconPath(),\n"
+        "        // eslint-disable-next-line no-restricted-syntax -- Hub windows draw custom caption controls on Windows/Linux and use native traffic lights on macOS\n"
+        "        titleBarStyle: 'default',\n"
+        "        titleBarOverlay: false,\n"
+        "        backgroundColor,\n"
+        "        ...(inactive ? { show: false } : {}),"
+    )
+    opts_replacement = (
+        "    const __agWindowPatchV2 = true;\n"
+        "    void __agWindowPatchV2;\n"
+        "    let __agInitBounds = {\n"
+        "        x: initialWindowState.x,\n"
+        "        y: initialWindowState.y,\n"
+        "        width: initialWindowState.width,\n"
+        "        height: initialWindowState.height,\n"
+        "    };\n"
+        "    if (initialWindowState.isMaximized && !initialWindowState.isFullScreen) {\n"
+        "        try {\n"
+        "            const disp = (initialWindowState.x !== undefined && initialWindowState.y !== undefined && electron_1.screen?.getDisplayMatching)\n"
+        "                ? electron_1.screen.getDisplayMatching({ x: initialWindowState.x, y: initialWindowState.y, width: initialWindowState.width, height: initialWindowState.height })\n"
+        "                : electron_1.screen?.getPrimaryDisplay?.();\n"
+        "            const wa = disp?.workArea || electron_1.screen?.getPrimaryDisplay?.()?.workArea;\n"
+        "            if (wa && wa.width >= windowState_1.MIN_WINDOW_WIDTH && wa.height >= windowState_1.MIN_WINDOW_HEIGHT) {\n"
+        "                __agInitBounds = { x: Math.round(wa.x), y: Math.round(wa.y), width: Math.round(wa.width), height: Math.round(wa.height) };\n"
+        "            }\n"
+        "        } catch {}\n"
+        "    }\n"
+        "    const windowOptions = {\n"
+        "        ...(__agInitBounds.x !== undefined && __agInitBounds.y !== undefined\n"
+        "            ? { x: __agInitBounds.x, y: __agInitBounds.y }\n"
+        "            : {}),\n"
+        "        width: __agInitBounds.width,\n"
+        "        height: __agInitBounds.height,\n"
+        "        ...(initialWindowState.isFullScreen ? { fullscreen: true } : {}),\n"
+        "        ...(options?.inactive ? { show: false } : {}),\n"
+        "        minWidth: windowState_1.MIN_WINDOW_WIDTH,\n"
+        "        minHeight: windowState_1.MIN_WINDOW_HEIGHT,\n"
+        "        title: 'Antigravity',\n"
+        "        icon: getAppIconPath(),\n"
+        "        // eslint-disable-next-line no-restricted-syntax -- Hub windows draw custom caption controls on Windows/Linux and use native traffic lights on macOS\n"
+        "        titleBarStyle: 'default',\n"
+        "        titleBarOverlay: false,\n"
+        "        autoHideMenuBar: true,\n"
+        "        backgroundColor: '#0B0E14',\n"
+        "        ...(inactive ? { show: false } : {}),"
+    )
+    if code.count(opts_target) != 1:
+        raise ValueError("Expected windowOptions target not found uniquely in dist/utils.js")
+    code = code.replace(opts_target, opts_replacement, 1)
+
+    show_target = (
+        "    if (initialWindowState.isFullScreen) {\n"
+        "        if (!win.isFullScreen?.()) {\n"
+        "            win.setFullScreen?.(true);\n"
+        "        }\n"
+        "        syncHubViewBounds?.();\n"
+        "    }\n"
+        "    else if (initialWindowState.isMaximized) {\n"
+        "        win.maximize?.();\n"
+        "        syncHubViewBounds?.();\n"
+        "    }\n"
+        "    if (options?.inactive) {\n"
+        "        win.showInactive?.();\n"
+        "    }\n"
+        "    if (options?.persistBounds !== false) {\n"
+        "        (0, windowState_1.trackWindowState)(win, initialWindowState);\n"
+        "    }"
+    )
+    show_replacement = (
+        "    win.setAutoHideMenuBar?.(true);\n"
+        "    win.setMenuBarVisibility?.(false);\n"
+        "    if (initialWindowState.isFullScreen) {\n"
+        "        if (!win.isFullScreen?.()) {\n"
+        "            win.setFullScreen?.(true);\n"
+        "        }\n"
+        "        syncHubViewBounds?.();\n"
+        "        if (options?.inactive) {\n"
+        "            win.showInactive?.();\n"
+        "        }\n"
+        "        if (options?.persistBounds !== false) {\n"
+        "            (0, windowState_1.trackWindowState)(win, initialWindowState);\n"
+        "        }\n"
+        "    }\n"
+        "    else if (initialWindowState.isMaximized) {\n"
+        "        let __agTrackerAttached = false;\n"
+        "        let __agTrackerTimer = 0;\n"
+        "        const attachTrackerOnce = () => {\n"
+        "            if (__agTrackerAttached) return;\n"
+        "            __agTrackerAttached = true;\n"
+        "            if (__agTrackerTimer) {\n"
+        "                clearTimeout(__agTrackerTimer);\n"
+        "                __agTrackerTimer = 0;\n"
+        "            }\n"
+        "            if (!win.isDestroyed?.()) {\n"
+        "                (0, windowState_1.trackWindowState)(win, initialWindowState);\n"
+        "            }\n"
+        "        };\n"
+        "        const ensureMaximizedOnce = () => {\n"
+        "            if (!win.isDestroyed?.() && !win.isMaximized?.()) {\n"
+        "                win.maximize?.();\n"
+        "                syncHubViewBounds?.();\n"
+        "            }\n"
+        "        };\n"
+        "        win.maximize?.();\n"
+        "        syncHubViewBounds?.();\n"
+        "        win.once?.('show', ensureMaximizedOnce);\n"
+        "        win.once?.('ready-to-show', ensureMaximizedOnce);\n"
+        "        if (options?.inactive) {\n"
+        "            win.showInactive?.();\n"
+        "        }\n"
+        "        if (options?.persistBounds !== false) {\n"
+        "            win.once?.('maximize', attachTrackerOnce);\n"
+        "            __agTrackerTimer = setTimeout(attachTrackerOnce, 600);\n"
+        "            win.once?.('closed', () => {\n"
+        "                if (__agTrackerTimer) {\n"
+        "                    clearTimeout(__agTrackerTimer);\n"
+        "                    __agTrackerTimer = 0;\n"
+        "                }\n"
+        "            });\n"
+        "        }\n"
+        "    }\n"
+        "    else {\n"
+        "        if (options?.inactive) {\n"
+        "            win.showInactive?.();\n"
+        "        }\n"
+        "        if (options?.persistBounds !== false) {\n"
+        "            (0, windowState_1.trackWindowState)(win, initialWindowState);\n"
+        "        }\n"
+        "    }"
+    )
+    if code.count(show_target) != 1:
+        raise ValueError("Expected maximize/show target not found uniquely in dist/utils.js")
+    code = code.replace(show_target, show_replacement, 1)
+    return code
+
+
+def patch_tool_env_js(code: str) -> str:
+    """Inject --jitless safely into tool-env.cjs NODE_OPTIONS (idempotent)."""
+    marker = "/*__agToolEnvPatchV1*/"
+    if marker in code:
+        return code
+    target = "NODE_OPTIONS:['--require='+JSON.stringify(path.join(__dirname,'ag-node.cjs')),env.NODE_OPTIONS].filter(Boolean).join(' '),"
+    replacement = (
+        "NODE_OPTIONS:[/*__agToolEnvPatchV1*/'--jitless',"
+        "'--require='+JSON.stringify(path.join(__dirname,'ag-node.cjs')),env.NODE_OPTIONS]"
+        ".filter(Boolean).join(' ').split(/\\s+/).filter((v,i,a)=>v&&a.indexOf(v)===i).join(' '),"
+    )
+    if code.count(target) != 1:
+        raise ValueError("Expected NODE_OPTIONS anchor not found uniquely in tool-env.cjs")
+    return code.replace(target, replacement, 1)
+
+
+def patch_paths_js(code: str) -> str:
+    """Switch app data dir name cleanly to official Stable channel 'antigravity'."""
+    marker = "/*__agStableChannelV1*/"
+    if marker in code:
+        return code
+    target = (
+        "function getAppDataDirName() {\n"
+        "    if (!electron_1.app.isPackaged) {\n"
+        "        return 'antigravity-dev';\n"
+        "    }\n"
+        "    return electron_1.app.getName().toLowerCase().replace(/\\s+/g, '');\n"
+        "}"
+    )
+    replacement = (
+        "function getAppDataDirName() {\n"
+        "    /*__agStableChannelV1*/\n"
+        "    return 'antigravity';\n"
+        "}"
+    )
+    if code.count(target) != 1:
+        raise ValueError("Expected getAppDataDirName anchor not found uniquely in dist/paths.js")
+    return code.replace(target, replacement, 1)
+
+
+def patch_harmony_cjs(code: str) -> str:
+    """Atomically migrate ~/.gemini/antigravity-dev to ~/.gemini/antigravity once on boot."""
+    marker = "/*__agStableChannelMigrateV1*/"
+    if marker in code:
+        return code
+    target = "  process.chdir(home)\n  require('./dist/main.js')"
+    replacement = (
+        "  process.chdir(home)\n"
+        "  /*__agStableChannelMigrateV1*/\n"
+        "  try {\n"
+        "    const geminiDir=path.join(home,'.gemini')\n"
+        "    const devDir=path.join(geminiDir,'antigravity-dev')\n"
+        "    const stableDir=path.join(geminiDir,'antigravity')\n"
+        "    if(fs.existsSync(devDir)&&!fs.existsSync(stableDir)){\n"
+        "      fs.renameSync(devDir,stableDir)\n"
+        "    }\n"
+        "  } catch {}\n"
+        "  require('./dist/main.js')"
+    )
+    if code.count(target) != 1:
+        raise ValueError("Expected main.js require anchor not found uniquely in harmony.cjs")
+    return code.replace(target, replacement, 1)
+
+
+def export_assets(
+    out_dir: str,
+    index_html_path: str | None = None,
+    utils_js_path: str | None = None,
+    tool_env_js_path: str | None = None,
+    paths_js_path: str | None = None,
+    harmony_cjs_path: str | None = None,
+    studio_src_dir: str | None = None,
+) -> dict:
+    """Export ag-claude-studio.css/js (plus optional patched index.html, utils.js, tool-env.cjs, paths.js, harmony.cjs)."""
+    os.makedirs(out_dir, exist_ok=True)
+    studio_css, studio_js = build_studio_assets(studio_src_dir)
+    css_path = os.path.join(out_dir, STUDIO_CSS_NAME)
+    js_path = os.path.join(out_dir, STUDIO_JS_NAME)
+    with open(css_path, "w", encoding="utf-8") as cf:
+        cf.write(studio_css)
+    with open(js_path, "w", encoding="utf-8") as jf:
+        jf.write(studio_js)
+    result = {
+        "css_path": css_path,
+        "js_path": js_path,
+        "css_size": len(studio_css.encode("utf-8")),
+        "js_size": len(studio_js.encode("utf-8")),
+    }
+    if index_html_path:
+        with open(index_html_path, "r", encoding="utf-8") as rf:
+            patched_html = patch_html(rf.read())
+        out_html_path = os.path.join(out_dir, "index.html")
+        with open(out_html_path, "w", encoding="utf-8") as wf:
+            wf.write(patched_html)
+        result["index_html_path"] = out_html_path
+        result["index_html_size"] = len(patched_html.encode("utf-8"))
+    if utils_js_path:
+        with open(utils_js_path, "r", encoding="utf-8") as uf:
+            patched_utils = patch_electron_utils_js(uf.read())
+        out_utils_path = os.path.join(out_dir, "utils.js")
+        with open(out_utils_path, "w", encoding="utf-8") as owf:
+            owf.write(patched_utils)
+        result["utils_js_path"] = out_utils_path
+        result["utils_js_size"] = len(patched_utils.encode("utf-8"))
+    if tool_env_js_path:
+        with open(tool_env_js_path, "r", encoding="utf-8") as tf:
+            patched_tool_env = patch_tool_env_js(tf.read())
+        out_tool_env_path = os.path.join(out_dir, "tool-env.cjs")
+        with open(out_tool_env_path, "w", encoding="utf-8") as otf:
+            otf.write(patched_tool_env)
+        result["tool_env_js_path"] = out_tool_env_path
+        result["tool_env_js_size"] = len(patched_tool_env.encode("utf-8"))
+    if paths_js_path:
+        with open(paths_js_path, "r", encoding="utf-8") as pf:
+            patched_paths = patch_paths_js(pf.read())
+        out_paths_path = os.path.join(out_dir, "paths.js")
+        with open(out_paths_path, "w", encoding="utf-8") as opf:
+            opf.write(patched_paths)
+        result["paths_js_path"] = out_paths_path
+        result["paths_js_size"] = len(patched_paths.encode("utf-8"))
+    if harmony_cjs_path:
+        with open(harmony_cjs_path, "r", encoding="utf-8") as hf:
+            patched_harmony = patch_harmony_cjs(hf.read())
+        out_harmony_path = os.path.join(out_dir, "harmony.cjs")
+        with open(out_harmony_path, "w", encoding="utf-8") as ohf:
+            ohf.write(patched_harmony)
+        result["harmony_cjs_path"] = out_harmony_path
+        result["harmony_cjs_size"] = len(patched_harmony.encode("utf-8"))
+    return result
+
+
+def main(argv: list[str]) -> int:
+    if len(argv) >= 3 and argv[1] == "--export-dir":
+        out_dir = os.path.abspath(argv[2])
+        index_html_path = os.path.abspath(argv[3]) if len(argv) >= 4 else None
+        utils_js_path = os.path.abspath(argv[4]) if len(argv) >= 5 else None
+        tool_env_js_path = os.path.abspath(argv[5]) if len(argv) >= 6 else None
+        paths_js_path = os.path.abspath(argv[6]) if len(argv) >= 7 else None
+        harmony_cjs_path = os.path.abspath(argv[7]) if len(argv) >= 8 else None
+        exported = export_assets(
+            out_dir,
+            index_html_path,
+            utils_js_path,
+            tool_env_js_path,
+            paths_js_path,
+            harmony_cjs_path,
+        )
+        print(_to_json(exported))
+        return 0
+
+    if len(argv) != 2:
+        print("Usage: python3 patch_full.py <input.hap>", file=sys.stderr)
+        print("   or: python3 patch_full.py --export-dir <out_dir> [index.html]", file=sys.stderr)
+        return 2
+
+    input_hap = os.path.abspath(argv[1])
+    stem, ext = os.path.splitext(input_hap)
+    if not ext:
+        ext = ".hap"
+    output_hap = f"{stem}_full_patched{ext}"
+
+    result = patch_hap(input_hap, output_hap)
+    print(f"Patched {result['hub_name']} (compress_type={result['hub_compress_type']})")
+    print(f"Injected CSS: {result['studio_css_size']} bytes, JS: {result['studio_js_size']} bytes")
+    print(f"hub.zip size: {result['hub_orig_size']} -> {result['hub_new_size']} bytes")
+    print(f"Total entries preserved: {result['entry_count']}")
+    print(f"Output: {result['output_hap']}")
+    print("Note: Repacked .hap drops the original signature block; re-sign before installing.")
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main(sys.argv))

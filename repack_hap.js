@@ -1,0 +1,653 @@
+'use strict';
+
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const zlib = require('zlib');
+const { execFileSync } = require('child_process');
+
+const WORK_DIR = __dirname;
+const INPUT_HAP = path.join(WORK_DIR, 'Antigravity_0.1.16.hap');
+const OUTPUT_HAP = path.join(WORK_DIR, 'Antigravity_0.1.16_full_patched.hap');
+const PATCH_SCRIPT = path.join(WORK_DIR, 'patch_full.py');
+const HUB_ENTRY = 'resources/resfile/resources/app/hub.zip';
+const UTILS_ENTRY = 'resources/resfile/resources/app/dist/utils.js';
+const TOOL_ENV_ENTRY = 'resources/resfile/resources/app/tool-env.cjs';
+const PATHS_ENTRY = 'resources/resfile/resources/app/dist/paths.js';
+const HARMONY_ENTRY = 'resources/resfile/resources/app/harmony.cjs';
+const LS_BIN_ENTRY = 'libs/arm64-v8a/agy.bin';
+const MODULE_JSON_ENTRY = 'module.json';
+const STUDIO_CSS = 'ag-claude-studio.css';
+const STUDIO_JS = 'ag-claude-studio.js';
+const COPY_CHUNK = 4 * 1024 * 1024;
+const SO_ALIGN = 4096;
+
+// Precomputed CRC32 table
+const CRC_TABLE = new Uint32Array(256);
+for (let i = 0; i < 256; i += 1) {
+  let c = i;
+  for (let k = 0; k < 8; k += 1) {
+    c = (c & 1) ? (0xedb88320 ^ (c >>> 1)) : (c >>> 1);
+  }
+  CRC_TABLE[i] = c >>> 0;
+}
+
+function crc32(buf) {
+  let c = 0xffffffff;
+  for (let i = 0; i < buf.length; i += 1) {
+    c = CRC_TABLE[(c ^ buf[i]) & 0xff] ^ (c >>> 8);
+  }
+  return (c ^ 0xffffffff) >>> 0;
+}
+
+function findEocd(fd, fileSize) {
+  const readLen = Math.min(fileSize, 65557);
+  const start = fileSize - readLen;
+  const tail = Buffer.allocUnsafe(readLen);
+  fs.readSync(fd, tail, 0, readLen, start);
+  for (let i = readLen - 22; i >= 0; i -= 1) {
+    if (tail.readUInt32LE(i) === 0x06054b50) {
+      return {
+        offset: start + i,
+        totalEntries: tail.readUInt16LE(i + 10),
+        cdSize: tail.readUInt32LE(i + 12),
+        cdOffset: tail.readUInt32LE(i + 16),
+      };
+    }
+  }
+  throw new Error('Could not locate EOCD in .hap archive');
+}
+
+function readZipEntriesFromFd(fd, fileSize) {
+  const eocd = findEocd(fd, fileSize);
+  const cdBuf = Buffer.allocUnsafe(eocd.cdSize);
+  fs.readSync(fd, cdBuf, 0, eocd.cdSize, eocd.cdOffset);
+  const entries = [];
+  let off = 0;
+  for (let i = 0; i < eocd.totalEntries; i += 1) {
+    if (cdBuf.readUInt32LE(off) !== 0x02014b50) {
+      throw new Error(`Invalid Central Directory signature at offset ${off}`);
+    }
+    const versionMadeBy = cdBuf.readUInt16LE(off + 4);
+    const versionNeeded = cdBuf.readUInt16LE(off + 6);
+    const flags = cdBuf.readUInt16LE(off + 8);
+    const method = cdBuf.readUInt16LE(off + 10);
+    const modTime = cdBuf.readUInt16LE(off + 12);
+    const modDate = cdBuf.readUInt16LE(off + 14);
+    const crc = cdBuf.readUInt32LE(off + 16);
+    const compSize = cdBuf.readUInt32LE(off + 20);
+    const uncompSize = cdBuf.readUInt32LE(off + 24);
+    const nameLen = cdBuf.readUInt16LE(off + 28);
+    const extraLen = cdBuf.readUInt16LE(off + 30);
+    const commentLen = cdBuf.readUInt16LE(off + 32);
+    const diskStart = cdBuf.readUInt16LE(off + 34);
+    const internalAttr = cdBuf.readUInt16LE(off + 36);
+    const externalAttr = cdBuf.readUInt32LE(off + 38);
+    const lfhOffset = cdBuf.readUInt32LE(off + 42);
+    const nameBuf = cdBuf.subarray(off + 46, off + 46 + nameLen);
+    const commentBuf = cdBuf.subarray(off + 46 + nameLen + extraLen, off + 46 + nameLen + extraLen + commentLen);
+
+    const lfhHdr = Buffer.allocUnsafe(30);
+    fs.readSync(fd, lfhHdr, 0, 30, lfhOffset);
+    if (lfhHdr.readUInt32LE(0) !== 0x04034b50) {
+      throw new Error(`Invalid LFH signature at offset ${lfhOffset}`);
+    }
+    const lfhNameLen = lfhHdr.readUInt16LE(26);
+    const lfhExtraLen = lfhHdr.readUInt16LE(28);
+    const dataOffset = lfhOffset + 30 + lfhNameLen + lfhExtraLen;
+
+    entries.push({
+      name: nameBuf.toString('utf8'),
+      nameBuf: Buffer.from(nameBuf),
+      commentBuf: Buffer.from(commentBuf),
+      versionMadeBy,
+      versionNeeded,
+      flags,
+      method,
+      modTime,
+      modDate,
+      crc,
+      compSize,
+      uncompSize,
+      diskStart,
+      internalAttr,
+      externalAttr,
+      lfhOffset,
+      dataOffset,
+    });
+    off += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+function readZipEntriesFromBuffer(buf) {
+  let eocdOff = -1;
+  for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i -= 1) {
+    if (buf.readUInt32LE(i) === 0x06054b50) {
+      eocdOff = i;
+      break;
+    }
+  }
+  if (eocdOff < 0) throw new Error('Could not locate EOCD in hub.zip');
+  const totalEntries = buf.readUInt16LE(eocdOff + 10);
+  const cdOffset = buf.readUInt32LE(eocdOff + 16);
+  const entries = [];
+  let off = cdOffset;
+  for (let i = 0; i < totalEntries; i += 1) {
+    if (buf.readUInt32LE(off) !== 0x02014b50) {
+      throw new Error(`Invalid hub.zip CD signature at offset ${off}`);
+    }
+    const versionMadeBy = buf.readUInt16LE(off + 4);
+    const versionNeeded = buf.readUInt16LE(off + 6);
+    const flags = buf.readUInt16LE(off + 8);
+    const method = buf.readUInt16LE(off + 10);
+    const modTime = buf.readUInt16LE(off + 12);
+    const modDate = buf.readUInt16LE(off + 14);
+    const crc = buf.readUInt32LE(off + 16);
+    const compSize = buf.readUInt32LE(off + 20);
+    const uncompSize = buf.readUInt32LE(off + 24);
+    const nameLen = buf.readUInt16LE(off + 28);
+    const extraLen = buf.readUInt16LE(off + 30);
+    const commentLen = buf.readUInt16LE(off + 32);
+    const internalAttr = buf.readUInt16LE(off + 36);
+    const externalAttr = buf.readUInt32LE(off + 38);
+    const lfhOffset = buf.readUInt32LE(off + 42);
+    const nameBuf = buf.subarray(off + 46, off + 46 + nameLen);
+    const commentBuf = buf.subarray(off + 46 + nameLen + extraLen, off + 46 + nameLen + extraLen + commentLen);
+    const lfhNameLen = buf.readUInt16LE(lfhOffset + 26);
+    const lfhExtraLen = buf.readUInt16LE(lfhOffset + 28);
+    const dataOffset = lfhOffset + 30 + lfhNameLen + lfhExtraLen;
+    entries.push({
+      name: nameBuf.toString('utf8'),
+      nameBuf: Buffer.from(nameBuf),
+      commentBuf: Buffer.from(commentBuf),
+      versionMadeBy,
+      versionNeeded,
+      flags,
+      method,
+      modTime,
+      modDate,
+      crc,
+      compSize,
+      uncompSize,
+      internalAttr,
+      externalAttr,
+      dataOffset,
+    });
+    off += 46 + nameLen + extraLen + commentLen;
+  }
+  return entries;
+}
+
+function buildLfh({ versionNeeded, flags, method, modTime, modDate, crc, compSize, uncompSize, nameBuf, extraBuf }) {
+  const hdr = Buffer.alloc(30 + nameBuf.length + extraBuf.length);
+  hdr.writeUInt32LE(0x04034b50, 0);
+  hdr.writeUInt16LE(versionNeeded, 4);
+  hdr.writeUInt16LE(flags, 6);
+  hdr.writeUInt16LE(method, 8);
+  hdr.writeUInt16LE(modTime, 10);
+  hdr.writeUInt16LE(modDate, 12);
+  hdr.writeUInt32LE(crc >>> 0, 14);
+  hdr.writeUInt32LE(compSize >>> 0, 18);
+  hdr.writeUInt32LE(uncompSize >>> 0, 22);
+  hdr.writeUInt16LE(nameBuf.length, 26);
+  hdr.writeUInt16LE(extraBuf.length, 28);
+  nameBuf.copy(hdr, 30);
+  if (extraBuf.length > 0) extraBuf.copy(hdr, 30 + nameBuf.length);
+  return hdr;
+}
+
+function buildCdh({
+  versionMadeBy, versionNeeded, flags, method, modTime, modDate,
+  crc, compSize, uncompSize, internalAttr, externalAttr, lfhOffset,
+  nameBuf, commentBuf,
+}) {
+  const cBuf = commentBuf || Buffer.alloc(0);
+  const hdr = Buffer.alloc(46 + nameBuf.length + cBuf.length);
+  hdr.writeUInt32LE(0x02014b50, 0);
+  hdr.writeUInt16LE(versionMadeBy, 4);
+  hdr.writeUInt16LE(versionNeeded, 6);
+  hdr.writeUInt16LE(flags, 8);
+  hdr.writeUInt16LE(method, 10);
+  hdr.writeUInt16LE(modTime, 12);
+  hdr.writeUInt16LE(modDate, 14);
+  hdr.writeUInt32LE(crc >>> 0, 16);
+  hdr.writeUInt32LE(compSize >>> 0, 20);
+  hdr.writeUInt32LE(uncompSize >>> 0, 24);
+  hdr.writeUInt16LE(nameBuf.length, 28);
+  hdr.writeUInt16LE(0, 30);
+  hdr.writeUInt16LE(cBuf.length, 32);
+  hdr.writeUInt16LE(0, 34);
+  hdr.writeUInt16LE(internalAttr, 36);
+  hdr.writeUInt32LE(externalAttr >>> 0, 38);
+  hdr.writeUInt32LE(lfhOffset >>> 0, 42);
+  nameBuf.copy(hdr, 46);
+  if (cBuf.length > 0) cBuf.copy(hdr, 46 + nameBuf.length);
+  return hdr;
+}
+
+function buildEocd(totalEntries, cdSize, cdOffset) {
+  const buf = Buffer.alloc(22);
+  buf.writeUInt32LE(0x06054b50, 0);
+  buf.writeUInt16LE(0, 4);
+  buf.writeUInt16LE(0, 6);
+  buf.writeUInt16LE(totalEntries, 8);
+  buf.writeUInt16LE(totalEntries, 10);
+  buf.writeUInt32LE(cdSize >>> 0, 12);
+  buf.writeUInt32LE(cdOffset >>> 0, 16);
+  buf.writeUInt16LE(0, 20);
+  return buf;
+}
+
+function buildPatchedHubZip(origHubBuf, patchedHtmlBuf, studioCssBuf, studioJsBuf) {
+  const entries = readZipEntriesFromBuffer(origHubBuf);
+  const chunks = [];
+  const cdChunks = [];
+  let offset = 0;
+
+  const pushEntry = (meta, compData) => {
+    const lfhOffset = offset;
+    const cleanFlags = meta.flags & ~0x0008;
+    const lfh = buildLfh({
+      versionNeeded: meta.versionNeeded,
+      flags: cleanFlags,
+      method: meta.method,
+      modTime: meta.modTime,
+      modDate: meta.modDate,
+      crc: meta.crc,
+      compSize: compData.length,
+      uncompSize: meta.uncompSize,
+      nameBuf: meta.nameBuf,
+      extraBuf: Buffer.alloc(0),
+    });
+    chunks.push(lfh, compData);
+    offset += lfh.length + compData.length;
+    cdChunks.push(buildCdh({
+      versionMadeBy: meta.versionMadeBy,
+      versionNeeded: meta.versionNeeded,
+      flags: cleanFlags,
+      method: meta.method,
+      modTime: meta.modTime,
+      modDate: meta.modDate,
+      crc: meta.crc,
+      compSize: compData.length,
+      uncompSize: meta.uncompSize,
+      internalAttr: meta.internalAttr,
+      externalAttr: meta.externalAttr,
+      lfhOffset,
+      nameBuf: meta.nameBuf,
+      commentBuf: meta.commentBuf,
+    }));
+  };
+
+  for (const e of entries) {
+    if (e.name === STUDIO_CSS || e.name === STUDIO_JS) continue;
+    if (e.name === 'index.html') {
+      const compData = zlib.deflateRawSync(patchedHtmlBuf);
+      pushEntry({
+        ...e,
+        method: 8,
+        crc: crc32(patchedHtmlBuf),
+        uncompSize: patchedHtmlBuf.length,
+      }, compData);
+    } else {
+      const rawComp = origHubBuf.subarray(e.dataOffset, e.dataOffset + e.compSize);
+      pushEntry(e, rawComp);
+    }
+  }
+
+  for (const [name, rawBuf] of [[STUDIO_CSS, studioCssBuf], [STUDIO_JS, studioJsBuf]]) {
+    const compData = zlib.deflateRawSync(rawBuf);
+    const nameBuf = Buffer.from(name, 'utf8');
+    pushEntry({
+      name,
+      nameBuf,
+      commentBuf: Buffer.alloc(0),
+      versionMadeBy: 0x0014,
+      versionNeeded: 20,
+      flags: 0,
+      method: 8,
+      modTime: 0,
+      modDate: 0x0021,
+      crc: crc32(rawBuf),
+      uncompSize: rawBuf.length,
+      internalAttr: 0,
+      externalAttr: 0,
+    }, compData);
+  }
+
+  const cdOffset = offset;
+  const cdBuf = Buffer.concat(cdChunks);
+  const eocd = buildEocd(cdChunks.length, cdBuf.length, cdOffset);
+  return {
+    buf: Buffer.concat([...chunks, cdBuf, eocd]),
+    entryCount: cdChunks.length,
+  };
+}
+
+function writeAll(fd, buf) {
+  let written = 0;
+  while (written < buf.length) {
+    written += fs.writeSync(fd, buf, written, buf.length - written);
+  }
+}
+
+function main() {
+  const args = process.argv.slice(2);
+  let inputHap = INPUT_HAP;
+  let outputHap = OUTPUT_HAP;
+  let preExportedDir = null;
+  let extraPerms = false;
+  let extractArgs = null;
+  let versionName = '2.43.1';
+  let versionCode = 2043001;
+  let replaceLsPath = null;
+  let replaceHubPath = null;
+
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i];
+    if (arg === '--extract-index') {
+      extractArgs = args.slice(i + 1).filter((a) => !a.startsWith('--'));
+      break;
+    } else if (arg === '--input' && args[i + 1]) {
+      inputHap = path.resolve(args[++i]);
+    } else if (arg === '--output' && args[i + 1]) {
+      outputHap = path.resolve(args[++i]);
+    } else if (arg === '--assets-dir' && args[i + 1]) {
+      preExportedDir = path.resolve(args[++i]);
+    } else if (arg === '--version-name' && args[i + 1]) {
+      versionName = args[++i];
+    } else if (arg === '--version-code' && args[i + 1]) {
+      versionCode = parseInt(args[++i], 10);
+      if (!Number.isInteger(versionCode) || versionCode <= 0) {
+        throw new Error(`Invalid --version-code: ${args[i]}`);
+      }
+    } else if (arg === '--replace-ls' && args[i + 1]) {
+      replaceLsPath = path.resolve(args[++i]);
+    } else if (arg === '--replace-hub' && args[i + 1]) {
+      replaceHubPath = path.resolve(args[++i]);
+    } else if (arg === '--extra-perms') {
+      extraPerms = true;
+    }
+  }
+
+  if (extractArgs && extractArgs[0]) {
+    const stat = fs.statSync(inputHap);
+    const fd = fs.openSync(inputHap, 'r');
+    try {
+      const hapEntries = readZipEntriesFromFd(fd, stat.size);
+      const hubEntry = hapEntries.find((e) => e.name === HUB_ENTRY);
+      if (!hubEntry) throw new Error(`${HUB_ENTRY} not found in ${inputHap}`);
+      const origHubBuf = Buffer.allocUnsafe(hubEntry.compSize);
+      fs.readSync(fd, origHubBuf, 0, hubEntry.compSize, hubEntry.dataOffset);
+      const hubEntries = readZipEntriesFromBuffer(origHubBuf);
+      const idxEntry = hubEntries.find((e) => e.name === 'index.html');
+      if (!idxEntry) throw new Error('index.html not found inside hub.zip');
+      const idxRaw = origHubBuf.subarray(idxEntry.dataOffset, idxEntry.dataOffset + idxEntry.compSize);
+      const origIndexHtml = idxEntry.method === 0 ? idxRaw : zlib.inflateRawSync(idxRaw);
+      fs.writeFileSync(extractArgs[0], origIndexHtml);
+      console.log(`Extracted index.html (${origIndexHtml.length} bytes) -> ${extractArgs[0]}`);
+      const extras = [
+        [extractArgs[1], UTILS_ENTRY, 'dist/utils.js'],
+        [extractArgs[2], TOOL_ENV_ENTRY, 'tool-env.cjs'],
+        [extractArgs[3], PATHS_ENTRY, 'dist/paths.js'],
+        [extractArgs[4], HARMONY_ENTRY, 'harmony.cjs'],
+      ];
+      for (const [outPath, entryName, label] of extras) {
+        if (!outPath) continue;
+        const entry = hapEntries.find((e) => e.name === entryName);
+        if (!entry) throw new Error(`${entryName} not found in ${inputHap}`);
+        const buf = Buffer.allocUnsafe(entry.compSize);
+        fs.readSync(fd, buf, 0, entry.compSize, entry.dataOffset);
+        fs.writeFileSync(outPath, buf);
+        console.log(`Extracted ${label} (${buf.length} bytes) -> ${outPath}`);
+      }
+      return;
+    } finally {
+      fs.closeSync(fd);
+    }
+  }
+
+  if (!fs.existsSync(inputHap)) {
+    throw new Error(`Input HAP not found: ${inputHap}`);
+  }
+  const tmpDir = preExportedDir ? null : fs.mkdtempSync(path.join(os.tmpdir(), 'hap-repack-'));
+  const tmpHap = `${outputHap}.tmp`;
+  let inFd = -1;
+  let outFd = -1;
+
+  try {
+    const stat = fs.statSync(inputHap);
+    inFd = fs.openSync(inputHap, 'r');
+    const hapEntries = readZipEntriesFromFd(inFd, stat.size);
+    const hubEntry = hapEntries.find((e) => e.name === HUB_ENTRY);
+    if (!hubEntry) throw new Error(`${HUB_ENTRY} not found in ${inputHap}`);
+    if (hubEntry.method !== 0) {
+      throw new Error(`Expected ${HUB_ENTRY} to be ZIP_STORED (method=0), got ${hubEntry.method}`);
+    }
+
+    const origHubBuf = replaceHubPath
+      ? fs.readFileSync(replaceHubPath)
+      : (() => {
+          const b = Buffer.allocUnsafe(hubEntry.compSize);
+          fs.readSync(inFd, b, 0, hubEntry.compSize, hubEntry.dataOffset);
+          return b;
+        })();
+    if (replaceHubPath) {
+      console.log(`Using replacement hub.zip base: ${replaceHubPath} (${origHubBuf.length} bytes)`);
+    }
+
+    let assetsDir = preExportedDir;
+    if (!assetsDir) {
+      const hubEntries = readZipEntriesFromBuffer(origHubBuf);
+      const idxEntry = hubEntries.find((e) => e.name === 'index.html');
+      if (!idxEntry) throw new Error('index.html not found inside hub.zip');
+      const idxRaw = origHubBuf.subarray(idxEntry.dataOffset, idxEntry.dataOffset + idxEntry.compSize);
+      const origIndexHtml = idxEntry.method === 0 ? idxRaw : zlib.inflateRawSync(idxRaw);
+
+      const origIndexPath = path.join(tmpDir, 'orig_index.html');
+      fs.writeFileSync(origIndexPath, origIndexHtml);
+
+      const exportArgs = [PATCH_SCRIPT, '--export-dir', tmpDir, origIndexPath];
+      const fileSpecs = [
+        [UTILS_ENTRY, 'orig_utils.js'],
+        [TOOL_ENV_ENTRY, 'orig_tool_env.cjs'],
+        [PATHS_ENTRY, 'orig_paths.js'],
+        [HARMONY_ENTRY, 'orig_harmony.cjs'],
+      ];
+      for (const [entryName, tmpName] of fileSpecs) {
+        const entry = hapEntries.find((e) => e.name === entryName);
+        if (!entry) break;
+        const outP = path.join(tmpDir, tmpName);
+        const b = Buffer.allocUnsafe(entry.compSize);
+        fs.readSync(inFd, b, 0, entry.compSize, entry.dataOffset);
+        fs.writeFileSync(outP, b);
+        exportArgs.push(outP);
+      }
+
+      const exportOut = execFileSync('python3', exportArgs, {
+        encoding: 'utf8',
+      }).trim();
+      const exported = JSON.parse(exportOut);
+      console.log('Exported assets:', exported);
+      assetsDir = tmpDir;
+    }
+
+    const studioCssBuf = fs.readFileSync(path.join(assetsDir, STUDIO_CSS));
+    const studioJsBuf = fs.readFileSync(path.join(assetsDir, STUDIO_JS));
+    const patchedHtmlBuf = fs.readFileSync(path.join(assetsDir, 'index.html'));
+    const loadOptional = (fileName, label) => {
+      const p = path.join(assetsDir, fileName);
+      if (!fs.existsSync(p)) return null;
+      const buf = fs.readFileSync(p);
+      console.log(`Will replace ${label} (${buf.length} bytes)`);
+      return { buf, crc: crc32(buf) };
+    };
+    const patchedUtils = loadOptional('utils.js', UTILS_ENTRY);
+    const patchedToolEnv = loadOptional('tool-env.cjs', TOOL_ENV_ENTRY);
+    const patchedPaths = loadOptional('paths.js', PATHS_ENTRY);
+    const patchedHarmony = loadOptional('harmony.cjs', HARMONY_ENTRY);
+    let patchedLs = null;
+    if (replaceLsPath) {
+      const buf = fs.readFileSync(replaceLsPath);
+      patchedLs = { buf, crc: crc32(buf) };
+      console.log(`Will replace ${LS_BIN_ENTRY} (${buf.length} bytes)`);
+    }
+
+    const moduleJsonEntry = hapEntries.find((e) => e.name === MODULE_JSON_ENTRY);
+    if (!moduleJsonEntry) throw new Error(`${MODULE_JSON_ENTRY} not found in ${inputHap}`);
+    const origModuleJsonBuf = Buffer.allocUnsafe(moduleJsonEntry.compSize);
+    fs.readSync(inFd, origModuleJsonBuf, 0, moduleJsonEntry.compSize, moduleJsonEntry.dataOffset);
+    const moduleDoc = JSON.parse(origModuleJsonBuf.toString('utf8'));
+    if (moduleDoc && moduleDoc.app) {
+      moduleDoc.app.versionName = versionName;
+      moduleDoc.app.versionCode = versionCode;
+    }
+    const entryAbility = moduleDoc?.module?.abilities?.find((a) => a.name === 'EntryAbility');
+    if (!entryAbility) throw new Error('EntryAbility not found in module.json');
+    if (!Array.isArray(entryAbility.metadata)) entryAbility.metadata = [];
+    const maxMeta = entryAbility.metadata.find((m) => m && m.name === 'ohos.ability.window.isMaximize');
+    if (maxMeta) {
+      maxMeta.value = 'true';
+    } else {
+      entryAbility.metadata.push({ name: 'ohos.ability.window.isMaximize', value: 'true' });
+    }
+    if (extraPerms) {
+      if (!Array.isArray(moduleDoc.module.requestPermissions)) moduleDoc.module.requestPermissions = [];
+      const existingNames = new Set(moduleDoc.module.requestPermissions.map((p) => p && p.name));
+      for (const permName of ['ohos.permission.READ_WRITE_DESKTOP_DIRECTORY', 'ohos.permission.READ_PASTEBOARD']) {
+        if (!existingNames.has(permName)) {
+          moduleDoc.module.requestPermissions.push({
+            name: permName,
+            reason: '$string:project_documents_reason',
+            usedScene: { abilities: ['EntryAbility'], when: 'inuse' },
+            reasonId: 16777274,
+          });
+          console.log(`Added opt-in permission: ${permName}`);
+        }
+      }
+    }
+    const patchedModuleJsonBuf = Buffer.from(JSON.stringify(moduleDoc), 'utf8');
+    const patchedModuleJsonCrc = crc32(patchedModuleJsonBuf);
+    console.log(`Will patch ${MODULE_JSON_ENTRY} (${origModuleJsonBuf.length} -> ${patchedModuleJsonBuf.length} bytes, version=${versionName}/${versionCode}, isMaximize=true, extraPerms=${extraPerms})`);
+
+    const { buf: newHubBuf, entryCount: newHubEntries } = buildPatchedHubZip(
+      origHubBuf,
+      patchedHtmlBuf,
+      studioCssBuf,
+      studioJsBuf
+    );
+    const newHubCrc = crc32(newHubBuf);
+    console.log(`Rebuilt hub.zip: ${origHubBuf.length} -> ${newHubBuf.length} bytes (${newHubEntries} entries)`);
+
+    outFd = fs.openSync(tmpHap, 'w');
+    const cdChunks = [];
+    const copyBuf = Buffer.allocUnsafe(COPY_CHUNK);
+    let offset = 0;
+    let soAlignedCount = 0;
+
+    const replacements = new Map();
+    replacements.set(HUB_ENTRY, { buf: newHubBuf, crc: newHubCrc });
+    replacements.set(MODULE_JSON_ENTRY, { buf: patchedModuleJsonBuf, crc: patchedModuleJsonCrc });
+    if (patchedUtils) replacements.set(UTILS_ENTRY, patchedUtils);
+    if (patchedToolEnv) replacements.set(TOOL_ENV_ENTRY, patchedToolEnv);
+    if (patchedPaths) replacements.set(PATHS_ENTRY, patchedPaths);
+    if (patchedHarmony) replacements.set(HARMONY_ENTRY, patchedHarmony);
+    if (patchedLs) replacements.set(LS_BIN_ENTRY, patchedLs);
+
+    for (const e of hapEntries) {
+      const repl = replacements.get(e.name) || null;
+      const isSo = e.name.endsWith('.so');
+      const lfhOffset = offset;
+      const baseEnd = lfhOffset + 30 + e.nameBuf.length;
+      const padLen = isSo ? ((SO_ALIGN - (baseEnd % SO_ALIGN)) % SO_ALIGN) : 0;
+      const extraBuf = padLen > 0 ? Buffer.alloc(padLen, 0) : Buffer.alloc(0);
+
+      const cleanFlags = e.flags & ~0x0008;
+      const crc = repl ? repl.crc : e.crc;
+      const size = repl ? repl.buf.length : e.compSize;
+
+      const lfh = buildLfh({
+        versionNeeded: e.versionNeeded,
+        flags: cleanFlags,
+        method: 0, // Strictly ZIP_STORED
+        modTime: e.modTime,
+        modDate: e.modDate,
+        crc,
+        compSize: size,
+        uncompSize: size,
+        nameBuf: e.nameBuf,
+        extraBuf,
+      });
+      writeAll(outFd, lfh);
+      offset += lfh.length;
+
+      if (isSo) {
+        if (offset % SO_ALIGN !== 0) {
+          throw new Error(`.so alignment failed for ${e.name}: dataOffset=${offset}`);
+        }
+        soAlignedCount += 1;
+      }
+
+      if (repl) {
+        writeAll(outFd, repl.buf);
+        offset += repl.buf.length;
+      } else {
+        let remaining = e.compSize;
+        let readPos = e.dataOffset;
+        while (remaining > 0) {
+          const toRead = Math.min(remaining, COPY_CHUNK);
+          const n = fs.readSync(inFd, copyBuf, 0, toRead, readPos);
+          if (n <= 0) throw new Error(`Unexpected EOF reading ${e.name}`);
+          writeAll(outFd, n === COPY_CHUNK ? copyBuf : copyBuf.subarray(0, n));
+          readPos += n;
+          offset += n;
+          remaining -= n;
+        }
+      }
+
+      cdChunks.push(buildCdh({
+        versionMadeBy: e.versionMadeBy,
+        versionNeeded: e.versionNeeded,
+        flags: cleanFlags,
+        method: 0,
+        modTime: e.modTime,
+        modDate: e.modDate,
+        crc,
+        compSize: size,
+        uncompSize: size,
+        internalAttr: e.internalAttr,
+        externalAttr: e.externalAttr,
+        lfhOffset,
+        nameBuf: e.nameBuf,
+        commentBuf: e.commentBuf,
+      }));
+    }
+
+    const cdOffset = offset;
+    const cdBuf = Buffer.concat(cdChunks);
+    const eocd = buildEocd(cdChunks.length, cdBuf.length, cdOffset);
+    writeAll(outFd, cdBuf);
+    writeAll(outFd, eocd);
+
+    fs.closeSync(outFd);
+    outFd = -1;
+    fs.closeSync(inFd);
+    inFd = -1;
+
+    fs.renameSync(tmpHap, outputHap);
+    const finalSize = fs.statSync(outputHap).size;
+    console.log(`Done: ${outputHap}`);
+    console.log(`Size: ${finalSize} bytes (${(finalSize / (1024 * 1024)).toFixed(2)} MB)`);
+    console.log(`Total entries: ${hapEntries.length}, SO aligned (4096): ${soAlignedCount}`);
+  } catch (err) {
+    if (outFd >= 0) fs.closeSync(outFd);
+    if (inFd >= 0) fs.closeSync(inFd);
+    if (fs.existsSync(tmpHap)) fs.unlinkSync(tmpHap);
+    throw err;
+  } finally {
+    if (tmpDir) fs.rmSync(tmpDir, { recursive: true, force: true });
+  }
+}
+
+main();

@@ -1,0 +1,9 @@
+*.hap
+*.hap.tmp
+*.tar.gz
+*.tgz
+*.deb
+__pycache__/
+*.pyc
+.DS_Store
+tmp/
