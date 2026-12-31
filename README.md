@@ -1,23 +1,30 @@
 # ArkGravity
 
-面向 HarmonyOS PC（2in1 / API 26）的桌面增强发行版与上游同步工具链，版本直接对齐 Google Antigravity 桌面稳定版（当前：`2.43.1`）。
+面向 HarmonyOS PC（2in1 / API 26）的桌面增强发行版与上游同步工具链，版本直接对齐 Google Antigravity 桌面稳定版（当前：`2.43.1` / `versionCode: 2043004`）。
 
 ## 核心特性
 
-- **正式稳定通道（Stable）**：将 `dist/paths.js` 切换为官方稳定通道目录 `antigravity`，并在 `harmony.cjs` 启动时原子完成 `antigravity-dev → antigravity` 一次性无损迁移（完整保留对话历史、登录态与插件）。
-- **直接同步 Google 上游**：内置 `sync_google_upstream.sh`，基于 `patchelf` 重定位 Google 官方 Linux ARM64 包中的 `language_server` 至鸿蒙 glibc 兼容加载器（`agloader.bin` + 7 个 `libag*.so`），无需长期依赖第三方移植包更新节奏。
+- **全链路 ArkGravity 品牌统一**：系统资源表 `resources.index`（`app_name` 与 `EntryAbility_label` 多语言）、窗口标题、托盘与错误弹窗、`hub.zip/main.js` 展示文案、Studio UI 译文以及 `TreeWalker` 动态替换器均统一为 **ArkGravity**；同时严格保留 `package.json` `name`、OAuth `antigravity://` 协议、IPC 通道与 protobuf schema 不变，确保零回归。
+- **鸿蒙 PC 全量 18 项权限（默认开启）**：
+  - 文件与目录：`READ_WRITE_USER_FILE`（全盘公共文件）、`READ_WRITE_DESKTOP_DIRECTORY`、`READ_WRITE_DOCUMENTS_DIRECTORY`、`READ_WRITE_DOWNLOAD_DIRECTORY`、`FILE_ACCESS_PERSIST`。
+  - 交互与辅助：`READ_PASTEBOARD`（剪贴板）、`CUSTOM_SCREEN_CAPTURE`（截屏）、`CONTROL_DEVICE`（辅助操作 / 键鼠注入）。
+  - 媒体与外设：`MICROPHONE`、`CAMERA`、`ACCESS_BLUETOOTH`。
+  - 网络与后台保活：`INTERNET`、`GET_NETWORK_INFO`、`GET_WIFI_INFO`、`KEEP_BACKGROUND_RUNNING`、`RUNNING_LOCK`、`SET_WINDOW_TRANSPARENT`、`PREPARE_APP_TERMINATE`。
+  - 如需精简权限集，可在打包脚本中传入 `--minimal-perms`。
+- **独立 `bundleName` 与平滑升级**：通过等长（27 字节）替换 `module.json`、`pack.info` 及 `ets/modules.abc` 全部 277 处引用并重算 Panda Adler32 校验和，包名统一为 `com.geohaprr.arkgravityohos`；`2043004` 可直接覆盖升级 `2043003`，并与早期 `com.example.antigravityhmpc` 沙箱隔离并存。
+- **正式稳定通道（Stable）**：将 `dist/paths.js` 切换为官方稳定通道目录 `antigravity`，并在 `harmony.cjs` 启动时原子完成 `antigravity-dev → antigravity` 一次性无损迁移。
+- **直接同步 Google 上游**：内置 `sync_google_upstream.sh`，基于 `patchelf` 重定位 Google 官方 Linux ARM64 包中的 `language_server` 至鸿蒙 glibc 兼容加载器（`agloader.bin` + 7 个 `libag*.so`）。
 - **4 幕 WebGL2 开屏动画与一镜到底**：周期表 → Gemini 星标 → 官方彩色 A 标，`clearLogo → logoCleared` 零双影握手，飞行过渡期间彩色平滑过渡至主页主题色。
 - **Claude Studio UI 与窗口体验**：深色中性主题、彻底隐藏顶部冗余菜单栏（禁用 `Alt` 呼出，保留全部快捷键）、`ohos.ability.window.isMaximize: true` 首帧全屏冷启动与原生窗口记忆修复。
 - **运行环境增强**：`tool-env.cjs` 自动注入 `--jitless` 至 `NODE_OPTIONS`。
 - **应用内更新检查**：非阻塞后台检查 `geoqypm-bit/arkgravity` 最新 Releases（建议每月 1~2 次跟进稳定版）。
-- **品牌避嫌重命名**：窗口标题、页面标题、侧栏品牌文案、发行包名与独立 `bundleName` 统一为 **ArkGravity**（`com.geohaprr.arkgravityohos`，通过等长替换 `module.json`、`pack.info` 及 `ets/modules.abc` 全部 277 处引用并重算 Panda Adler32 校验和，可与旧版 `com.example.antigravityhmpc` 共存安装）。
 
-## DevBox MCP 接入指南
+## 本地调用与权限启用
 
-受限于鸿蒙 PC 沙箱与签名策略，推荐通过 **DevBox MCP** 安全调用 DevBox 管理的 Python / Java / Rust / Go / Clang / HarmonyBrew：
-
-1. 打开 DevBox 客户端，开启右上角 **MCP** 服务（默认 `http://127.0.0.1:18765/mcp`）。
-2. 在 `~/.gemini/config/mcp_config.json` 中写入：
+1. 安装后前往 **系统设置 → 应用 → ArkGravity**，按需打开：**全盘文件访问**（桌面/文档/下载）、**剪贴板**、**截屏**、**辅助操作**、**麦克风**、**相机**。
+2. 受限于鸿蒙 PC 沙箱与签名策略，推荐通过 **DevBox MCP** 安全调用 DevBox 管理的 Python / Java / Rust / Go / Clang / HarmonyBrew：
+   - 打开 DevBox 客户端，开启右上角 **MCP** 服务（默认 `http://127.0.0.1:18765/mcp`）。
+   - 在 `~/.gemini/config/mcp_config.json` 中写入：
 
 ```json
 {
@@ -29,26 +36,27 @@
 }
 ```
 
+3. 浏览器自动化可直连海泰浏览器内置 CDP 调试端口（`127.0.0.1:9222`）。
+
 ## 使用方式
 
 ### 1. 直接安装 Releases 成品包
 
-从 [Releases](https://github.com/geoqypm-bit/arkgravity/releases) 下载对应版本的未签名 `.hap`，重新签名后安装（`versionCode: 2043003`，可平滑覆盖旧版 `0.1.16` / `2043001` / `2043002`）。
+从 [Releases](https://github.com/geoqypm-bit/arkgravity/releases) 下载对应版本的未签名 `.hap`，重新签名后安装（`versionCode: 2043004`，可平滑覆盖升级同包名旧版 `2043003`；若从早期 `com.example.antigravityhmpc` 迁移，请手动导出旧沙箱 `~/.gemini`）。
 
 ### 2. 对现有鸿蒙 `.hap` 一键重打补丁
 
 ```bash
-chmod +x apply_patch.sh sync_google_upstream.sh
-./apply_patch.sh /path/to/Antigravity_0.1.16.hap
+bash apply_patch.sh /path/to/Antigravity_0.1.16.hap HAP/ArkGravity_2.43.1_ohos.hap
 
-# 可选：测试桌面目录与剪贴板扩展权限
-./apply_patch.sh /path/to/Antigravity_0.1.16.hap --extra-perms
+# 可选：仅保留基础权限（默认开启全量 18 项 PC 权限）
+bash apply_patch.sh /path/to/Antigravity_0.1.16.hap HAP/ArkGravity_2.43.1_ohos.hap --minimal-perms
 ```
 
 ### 3. 直接同步 Google 官方 Linux ARM64 新稳定版（在 HiShell 执行）
 
 ```bash
-./sync_google_upstream.sh \
+bash sync_google_upstream.sh \
   /path/to/base_ohos.hap \
   /path/to/antigravity-linux-arm64.tar.gz \
   2.44.0 2044000

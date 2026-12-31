@@ -385,6 +385,117 @@ def build_studio_assets(studio_src_dir: str | None = None) -> tuple[str, str]:
             if code.count(theme_target) != 1:
                 raise ValueError("Expected data-ag-cs-home-ripple target not found uniquely in runtime/theme.js")
             code = code.replace(theme_target, "setHtmlAttr('data-ag-cs-home-ripple', 'off');", 1)
+        elif rel == "i18n-locales.js":
+            # Replace Studio's own UI brand labels (all 5 locales) with ArkGravity
+            for _key_marker in ("quotaRefreshEnableIndicator:", "setLanguageDesc:", "setLogoInkTitle:", "setLogoInkDesc:"):
+                _m = re.search(rf"({_key_marker}\s*\[[^\]]*\])", code)
+                if _m:
+                    code = code[:_m.start()] + _m.group(1).replace("Antigravity", "ArkGravity") + code[_m.end():]
+            # Replace Antigravity -> ArkGravity ONLY in target translation slots (indices 1..4),
+            # preserving index 0 (English DOM source key) and excluding IDE / Starter Quota / regex rows.
+            _dom_row_repls = [
+                (
+                    "'开启后，智能体完成回复时 Antigravity 会播放提示音。', '啟用後，當代理完成產生回覆時，Antigravity 會播放提示音。', '開咗之後，代理答完嘢 Antigravity 就會播一聲。', '有効にすると、エージェントが応答を完了した際に効果音を再生します。'",
+                    "'开启后，智能体完成回复时 ArkGravity 会播放提示音。', '啟用後，當代理完成產生回覆時，ArkGravity 會播放提示音。', '開咗之後，代理答完嘢 ArkGravity 就會播一聲。', '有効にすると、エージェントが応答を完了した際に効果音を再生します。'",
+                ),
+                (
+                    "'Antigravity 想要使用浏览器。', 'Antigravity 想要使用瀏覽器。', 'Antigravity 想用瀏覽器。', 'Antigravity がブラウザの使用を求めています。'",
+                    "'ArkGravity 想要使用浏览器。', 'ArkGravity 想要使用瀏覽器。', 'ArkGravity 想用瀏覽器。', 'ArkGravity がブラウザの使用を求めています。'",
+                ),
+                (
+                    "'在运行 Antigravity 的电脑上打开 Google Chrome。', '請在執行 Antigravity 的電腦上開啟 Google Chrome。', '喺行緊 Antigravity 嗰部機度開 Google Chrome。', 'Antigravity 実行中の PC で Google Chrome を開きます。'",
+                    "'在运行 ArkGravity 的电脑上打开 Google Chrome。', '請在執行 ArkGravity 的電腦上開啟 Google Chrome。', '喺行緊 ArkGravity 嗰部機度開 Google Chrome。', 'ArkGravity 実行中の PC で Google Chrome を開きます。'",
+                ),
+                (
+                    "'下面是 Antigravity 浏览器中当前打开的页面。', '下方顯示目前於 Antigravity 瀏覽器開啟的頁面。', '下面列出 Antigravity 瀏覽器而家開緊嘅網頁。', 'Antigravity のブラウザで現在開いているページ一覧です。'",
+                    "'下面是 ArkGravity 浏览器中当前打开的页面。', '下方顯示目前於 ArkGravity 瀏覽器開啟的頁面。', '下面列出 ArkGravity 瀏覽器而家開緊嘅網頁。', 'ArkGravity のブラウザで現在開いているページ一覧です。'",
+                ),
+                (
+                    "'Google Antigravity 入門'.replace('門', '门'), 'Google Antigravity 入門', 'Google Antigravity 入門', 'Google Antigravity ガイド'",
+                    "'ArkGravity 入門'.replace('門', '门'), 'ArkGravity 入門', 'ArkGravity 入門', 'ArkGravity ガイド'",
+                ),
+                (
+                    "'附加 Antigravity 服务器日志', '附加 Antigravity 伺服器記錄', '附上 Antigravity 伺服器紀錄', 'Antigravity サーバーログを添付'",
+                    "'附加 ArkGravity 服务器日志', '附加 ArkGravity 伺服器記錄', '附上 ArkGravity 伺服器紀錄', 'ArkGravity サーバーログを添付'",
+                ),
+                (
+                    "'管理 Antigravity 应用设置。', '管理 Antigravity 應用程式設定。', '管理 Antigravity 應用程式設定。', 'Antigravity アプリ設定を管理します。'",
+                    "'管理 ArkGravity 应用设置。', '管理 ArkGravity 應用程式設定。', '管理 ArkGravity 應用程式設定。', 'ArkGravity アプリ設定を管理します。'",
+                ),
+                (
+                    "'开启后，模型配额用完时 Antigravity 会使用你的 AI 额度继续处理请求。Antigravity 总是优先使用模型配额。', '開啟後，當模型配額用盡時，Antigravity 會自動使用您的 AI 點數處理要求，並一律優先扣除模型配額。', '開咗之後，用晒模型配額嗰陣 Antigravity 會動用你嘅 AI 額度頂住，亦都會優先用模型配額先。', 'オンにすると、モデルクォータ上限到達後に AI クレジットでリクエストを処理します（常にモデルクォータが優先されます）。'",
+                    "'开启后，模型配额用完时 ArkGravity 会使用你的 AI 额度继续处理请求。ArkGravity 总是优先使用模型配额。', '開啟後，當模型配額用盡時，ArkGravity 會自動使用您的 AI 點數處理要求，並一律優先扣除模型配額。', '開咗之後，用晒模型配額嗰陣 ArkGravity 會動用你嘅 AI 額度頂住，亦都會優先用模型配額先。', 'オンにすると、モデルクォータ上限到達後に AI クレジットでリクエストを処理します（常にモデルクォータが優先されます）。'",
+                ),
+                (
+                    "'Antigravity 语音的音量大小。', 'Antigravity 語音的音量大小。', 'Antigravity 把聲幾大聲。', 'Antigravity の音声ボリューム。'",
+                    "'ArkGravity 语音的音量大小。', 'ArkGravity 語音的音量大小。', 'ArkGravity 把聲幾大聲。', 'ArkGravity の音声ボリューム。'",
+                ),
+                (
+                    "'通过邮件接收 Google Antigravity 的产品更新、技巧和推广信息。', '透過電子郵件接收 Google Antigravity 產品更新、技巧與優惠資訊。', '透過電郵收 Google Antigravity 嘅產品更新、實用貼士同優惠。', 'Google Antigravity のアップデートやヒント・案内をメールで受け取ります。'",
+                    "'通过邮件接收 ArkGravity 的产品更新、技巧和推广信息。', '透過電子郵件接收 ArkGravity 產品更新、技巧與優惠資訊。', '透過電郵收 ArkGravity 嘅產品更新、實用貼士同優惠。', 'ArkGravity のアップデートやヒント・案内をメールで受け取ります。'",
+                ),
+                (
+                    "['Google Antigravity', 'Google Antigravity', 'Google Antigravity', 'Google Antigravity', 'Google Antigravity']",
+                    "['Google Antigravity', 'ArkGravity', 'ArkGravity', 'ArkGravity', 'ArkGravity']",
+                ),
+            ]
+            for _src, _dst in _dom_row_repls:
+                if _src in code:
+                    code = code.replace(_src, _dst)
+            for _line_old, _line_new in (
+                (
+                    "      '所有生效的 Antigravity 快捷键及用户自定义键位均直接由 VS Code 管理。',\n"
+                    "      '所有生效的 Antigravity 快速鍵與使用者自訂按鍵綁定均直接由 VS Code 管理。',\n"
+                    "      '全部生效緊嘅 Antigravity 快捷鍵同自訂鍵位都直接由 VS Code 管理。',\n"
+                    "      '有効な Antigravity のショートカットとユーザー設定のキーバインドはすべて VS Code で直接管理されます。',",
+                    "      '所有生效的 ArkGravity 快捷键及用户自定义键位均直接由 VS Code 管理。',\n"
+                    "      '所有生效的 ArkGravity 快速鍵與使用者自訂按鍵綁定均直接由 VS Code 管理。',\n"
+                    "      '全部生效緊嘅 ArkGravity 快捷鍵同自訂鍵位都直接由 VS Code 管理。',\n"
+                    "      '有効な ArkGravity のショートカットとユーザー設定のキーバインドはすべて VS Code で直接管理されます。',",
+                ),
+                (
+                    "      '在无冲突的 VS Code 默认键位或独立的 Antigravity 组合键之间选择。',\n"
+                    "      '在不衝突的 VS Code 預設按鍵與獨立的 Antigravity 組合鍵之間選擇。',\n"
+                    "      '喺唔撞掣嘅 VS Code 預設鍵位或者獨立 Antigravity 組合鍵之間揀。',\n"
+                    "      '競合しない VS Code 既定ショートカットか、独立した Antigravity キー配列を選択します。',",
+                    "      '在无冲突的 VS Code 默认键位或独立的 ArkGravity 组合键之间选择。',\n"
+                    "      '在不衝突的 VS Code 預設按鍵與獨立的 ArkGravity 組合鍵之間選擇。',\n"
+                    "      '喺唔撞掣嘅 VS Code 預設鍵位或者獨立 ArkGravity 組合鍵之間揀。',\n"
+                    "      '競合しない VS Code 既定ショートカットか、独立した ArkGravity キー配列を選択します。',",
+                ),
+                (
+                    "      '未找到此账号的套餐。你的组织可能尚未配置或启用 Antigravity。',\n"
+                    "      '找不到此帳戶的方案。您的組織可能尚未設定或開放使用 Antigravity。',\n"
+                    "      '搵唔到呢個帳戶嘅方案。你嘅組織可能仲未設定或者開放 Antigravity。',\n"
+                    "      'このアカウントのプランが見つかりません。所属組織で Antigravity がまだ設定または有効化されていない可能性があります。',",
+                    "      '未找到此账号的套餐。你的组织可能尚未配置或启用 ArkGravity。',\n"
+                    "      '找不到此帳戶的方案。您的組織可能尚未設定或開放使用 ArkGravity。',\n"
+                    "      '搵唔到呢個帳戶嘅方案。你嘅組織可能仲未設定或者開放 ArkGravity。',\n"
+                    "      'このアカウントのプランが見つかりません。所属組織で ArkGravity がまだ設定または有効化されていない可能性があります。',",
+                ),
+                (
+                    "      '使用 Antigravity 需要关联 Google Cloud 项目。',\n"
+                    "      '使用 Antigravity 需要 Google Cloud 專案。',\n"
+                    "      '用 Antigravity 要連一個 Google Cloud 專案。',\n"
+                    "      'Antigravity を使用するには Google Cloud プロジェクトが必要です。',",
+                    "      '使用 ArkGravity 需要关联 Google Cloud 项目。',\n"
+                    "      '使用 ArkGravity 需要 Google Cloud 專案。',\n"
+                    "      '用 ArkGravity 要連一個 Google Cloud 專案。',\n"
+                    "      'ArkGravity を使用するには Google Cloud プロジェクトが必要です。',",
+                ),
+                (
+                    "      '使用 Antigravity 需要选择许可证或项目。',\n"
+                    "      '使用 Antigravity 需要選取授權或專案。',\n"
+                    "      '用 Antigravity 要揀授權或者專案。',\n"
+                    "      'Antigravity を使用するにはライセンスまたはプロジェクトの選択が必要です。',",
+                    "      '使用 ArkGravity 需要选择许可证或项目。',\n"
+                    "      '使用 ArkGravity 需要選取授權或專案。',\n"
+                    "      '用 ArkGravity 要揀授權或者專案。',\n"
+                    "      'ArkGravity を使用するにはライセンスまたはプロジェクトの選択が必要です。',",
+                ),
+            ):
+                if _line_old in code:
+                    code = code.replace(_line_old, _line_new)
         elif rel == "runtime/mascot-and-badges.js":
             mascot_target = (
                 "function isMascotEnabled() {\n"
@@ -462,12 +573,14 @@ if (document.readyState === 'loading') {{
 def build_brand_relabel_js() -> str:
     """Safely relabel UI chrome brand strings ('Antigravity'/'Antigravity Dev') to 'ArkGravity'."""
     return """
-/*__agArkGravityBrandV1*/
+/*__agArkGravityBrandV2*/
 (() => {
   const TARGET_BRAND = 'ArkGravity';
-  const SKIP_SELECTOR = 'pre, code, textarea, input, [contenteditable="true"], [data-message-id], .markdown, .prose';
-  const CHROME_SELECTOR = 'aside, nav, header, [role="navigation"], [role="banner"]';
-  const EXACT_RE = /^Antigravity(?:\\s+Dev)?$/;
+  const SKIP_TAGS = new Set(['PRE', 'CODE', 'TEXTAREA', 'INPUT', 'SCRIPT', 'STYLE', 'SVG', 'PATH', 'NOSCRIPT']);
+  const SKIP_SELECTOR = 'pre, code, textarea, input, [contenteditable="true"], [data-message-id], .markdown, .prose, script, style, svg';
+  const EXACT_RE = /^(\\s*)Antigravity(?:\\s+Dev)?(\\s*)$/;
+  const WORD_RE = /\\bAntigravity(?:\\s+Dev)?\\b/g;
+  const PRESERVE_RE = /Terms of Service|Google Antigravity Terms|Antigravity IDE|Antigravity Starter Quota|:\\/\\//i;
   let scheduled = false;
 
   function relabelTitle() {
@@ -477,19 +590,20 @@ def build_brand_relabel_js() -> str:
   }
 
   function relabelNode(root) {
-    if (!root || !root.querySelectorAll) return;
-    const containers = root.matches && root.matches(CHROME_SELECTOR)
-      ? [root, ...root.querySelectorAll(CHROME_SELECTOR)]
-      : root.querySelectorAll(CHROME_SELECTOR);
-    for (const box of containers) {
-      const els = box.querySelectorAll('h1, h2, h3, span, div, a, button');
-      for (const el of els) {
-        if (el.children.length > 0) continue;
-        if (el.closest(SKIP_SELECTOR)) continue;
-        const txt = (el.textContent || '').trim();
-        if (EXACT_RE.test(txt)) {
-          el.textContent = TARGET_BRAND;
-        }
+    if (!root || typeof document.createTreeWalker !== 'function') return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walker.nextNode())) {
+      const val = node.nodeValue;
+      if (!val || val.length > 120 || val.indexOf('Antigravity') === -1) continue;
+      if (PRESERVE_RE.test(val)) continue;
+      const parent = node.parentElement;
+      if (!parent || SKIP_TAGS.has(parent.tagName)) continue;
+      if (parent.closest && parent.closest(SKIP_SELECTOR)) continue;
+      if (EXACT_RE.test(val)) {
+        node.nodeValue = val.replace(EXACT_RE, `$1${TARGET_BRAND}$2`);
+      } else if (val.indexOf('/') === -1 && val.indexOf('\\\\') === -1) {
+        node.nodeValue = val.replace(WORD_RE, TARGET_BRAND);
       }
     }
   }
@@ -2016,7 +2130,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
         const overlay = document.createElement('div');
         overlay.id = 'ag-splash-overlay';
         overlay.setAttribute('role', 'status');
-        overlay.setAttribute('aria-label', 'Antigravity Splash');
+        overlay.setAttribute('aria-label', 'ArkGravity Splash');
         overlay.innerHTML = [
           '<canvas class="ag-sp-canvas"></canvas>',
           '<button type="button" class="ag-sp-skip" aria-label="Skip intro">ESC 跳过</button>',
@@ -2785,6 +2899,22 @@ def patch_electron_utils_js(code: str) -> str:
     if code.count(show_target) != 1:
         raise ValueError("Expected maximize/show target not found uniquely in dist/utils.js")
     code = code.replace(show_target, show_replacement, 1)
+
+    title_lock_old = "if (!win.isDestroyed?.() && win.getTitle?.() !== 'Antigravity') win.setTitle('Antigravity');"
+    title_lock_new = "if (!win.isDestroyed?.() && win.getTitle?.() !== 'ArkGravity') win.setTitle('ArkGravity');"
+    if code.count(title_lock_old) != 1:
+        raise ValueError("Expected title lock anchor not found uniquely in dist/utils.js")
+    code = code.replace(title_lock_old, title_lock_new, 1)
+
+    set_title_old = "win.setTitle('Antigravity');"
+    if code.count(set_title_old) != 1:
+        raise ValueError("Expected win.setTitle('Antigravity') anchor not found uniquely in dist/utils.js")
+    code = code.replace(set_title_old, "win.setTitle('ArkGravity');", 1)
+
+    err_box_old = "electron_1.dialog.showErrorBox('Antigravity', "
+    if code.count(err_box_old) != 3:
+        raise ValueError(f"Expected 3 showErrorBox('Antigravity', ...) anchors in dist/utils.js, found {code.count(err_box_old)}")
+    code = code.replace(err_box_old, "electron_1.dialog.showErrorBox('ArkGravity', ")
     return code
 
 
@@ -2849,7 +2979,16 @@ def patch_harmony_cjs(code: str) -> str:
     )
     if code.count(target) != 1:
         raise ValueError("Expected main.js require anchor not found uniquely in harmony.cjs")
-    return code.replace(target, replacement, 1)
+    code = code.replace(target, replacement, 1)
+    log_old = "console.error('[Antigravity HMPC]',message)"
+    if code.count(log_old) != 1:
+        raise ValueError("Expected log anchor not found uniquely in harmony.cjs")
+    code = code.replace(log_old, "console.error('[ArkGravity HMPC]',message)", 1)
+    dlg_old = "dialog.showErrorBox('Antigravity 启动失败',message)"
+    if code.count(dlg_old) != 1:
+        raise ValueError("Expected error dialog anchor not found uniquely in harmony.cjs")
+    code = code.replace(dlg_old, "dialog.showErrorBox('ArkGravity 启动失败',message)", 1)
+    return code
 
 
 def export_assets(

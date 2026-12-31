@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if [[ $# -lt 1 ]]; then
-  echo "Usage: $0 <input.hap> [output.hap] [--version-name VER] [--version-code CODE] [--extra-perms]"
+  echo "Usage: $0 <input.hap> [output.hap] [--version-name VER] [--version-code CODE] [--bundle-name ID] [--minimal-perms]"
   exit 2
 fi
 
@@ -12,7 +12,7 @@ shift
 
 OUTPUT_HAP=""
 VERSION_NAME="${AG_PLUS_VERSION:-2.43.1}"
-VERSION_CODE="${AG_VERSION_CODE:-2043003}"
+VERSION_CODE="${AG_VERSION_CODE:-2043004}"
 EXTRA_ARGS=()
 
 while [[ $# -gt 0 ]]; do
@@ -25,6 +25,8 @@ while [[ $# -gt 0 ]]; do
       EXTRA_ARGS+=("--bundle-name" "$2"); shift 2 ;;
     --extra-perms)
       EXTRA_ARGS+=("--extra-perms"); shift ;;
+    --minimal-perms)
+      EXTRA_ARGS+=("--minimal-perms"); shift ;;
     --*)
       EXTRA_ARGS+=("$1"); shift ;;
     *)

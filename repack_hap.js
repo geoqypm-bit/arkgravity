@@ -18,10 +18,110 @@ const HARMONY_ENTRY = 'resources/resfile/resources/app/harmony.cjs';
 const LS_BIN_ENTRY = 'libs/arm64-v8a/agy.bin';
 const MODULE_JSON_ENTRY = 'module.json';
 const PACK_INFO_ENTRY = 'pack.info';
+const RESOURCES_INDEX_ENTRY = 'resources.index';
+const TRAY_ENTRY = 'resources/resfile/resources/app/dist/tray.js';
+const MAIN_ENTRY = 'resources/resfile/resources/app/dist/main.js';
+const PC_MAIN_ENTRY = 'resources/resfile/resources/app/dist/pc-main.cjs';
+const PC_PROJECTS_ENTRY = 'resources/resfile/resources/app/dist/pc-projects.cjs';
 const ABC_ENTRY = 'ets/modules.abc';
 const ORIG_BUNDLE_NAME = 'com.example.antigravityhmpc';
 const DEFAULT_BUNDLE_NAME = 'com.geohaprr.arkgravityohos';
 const BUNDLE_NAME_RE = /^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*){2,}$/;
+
+const RESOURCE_TEXT_OVERRIDES = {
+  // app_name (base)
+  '16777216:0': 'ArkGravity',
+  // EntryAbility_label (base / en_US / zh_CN)
+  '16777223:0': 'ArkGravity',
+  '16777223:1': 'ArkGravity',
+  '16777223:2': 'ArkGravity',
+  // documents_dir -> used as READ_WRITE_USER_FILE reason
+  '16777248:0': '用户选定本地工作区后，需持续读写已授权目录及全部子目录（含符号链接、新建/删除/重命名），并在会话恢复或应用重启后保持可用；单次授权无法覆盖完整开发与 Agent 会话，故需全盘文件访问权限。',
+  '16777248:1': 'Persistently read and modify user-selected workspace directories and subdirectories (including symlinks and build outputs) across sessions.',
+  '16777248:2': '用户选定本地工作区后，需持续读写已授权目录及全部子目录（含符号链接、新建/删除/重命名），并在会话恢复或应用重启后保持可用；单次授权无法覆盖完整开发与 Agent 会话，故需全盘文件访问权限。',
+  // desktop_dir -> READ_WRITE_DESKTOP_DIRECTORY
+  '16777244:0': '用户授权后，可将公共「桌面」目录中的项目与脚本作为工作区浏览、搜索和编辑。',
+  '16777244:1': 'Browse, search, and edit projects and scripts in the public Desktop directory.',
+  '16777244:2': '用户授权后，可将公共「桌面」目录中的项目与脚本作为工作区浏览、搜索和编辑。',
+  // project_documents_reason -> READ_WRITE_DOCUMENTS_DIRECTORY
+  '16777274:0': '用户授权后，可将公共「文档」目录中的项目作为工作区浏览、搜索和编辑文件。',
+  '16777274:1': 'Browse, search, and edit projects and rules in the public Documents directory.',
+  '16777274:2': '用户授权后，可将公共「文档」目录中的项目作为工作区浏览、搜索和编辑文件。',
+  // project_download_reason -> READ_WRITE_DOWNLOAD_DIRECTORY
+  '16777275:0': '用户授权后，可直接访问「下载」目录中的源码、压缩包与构建产物。',
+  '16777275:1': 'Access source archives, build artifacts, and project files in the public Downloads directory.',
+  '16777275:2': '用户授权后，可直接访问「下载」目录中的源码、压缩包与构建产物。',
+  // access_pasteboard -> READ_PASTEBOARD
+  '16777241:0': '用于读取系统剪贴板中的文本、代码与截图，支持无缝粘贴到对话与编辑器。',
+  '16777241:1': 'Read text, code, and images from the system clipboard for seamless pasting.',
+  '16777241:2': '用于读取系统剪贴板中的文本、代码与截图，支持无缝粘贴到对话与编辑器。',
+  // screen_capture -> CUSTOM_SCREEN_CAPTURE
+  '16777263:0': '用于读取当前屏幕画面与窗口截图，支持多模态视觉分析与辅助操作。',
+  '16777263:1': 'Capture screen and window content for multimodal analysis and desktop assistance.',
+  '16777263:2': '用于读取当前屏幕画面与窗口截图，支持多模态视觉分析与辅助操作。',
+  // distributed_datasync -> used as CONTROL_DEVICE reason
+  '16777247:0': '用于 AI 智能体在本机辅助操作时模拟鼠标与键盘输入（需在系统设置中手动开启）。',
+  '16777247:1': 'Allow the AI agent to simulate mouse and keyboard input for local desktop control.',
+  '16777247:2': '用于 AI 智能体在本机辅助操作时模拟鼠标与键盘输入（需在系统设置中手动开启）。',
+  // camera -> CAMERA
+  '16777243:0': '用于多模态视觉输入与内置浏览器的视频通话/摄像头调用。',
+  '16777243:1': 'Use the camera for multimodal visual input and browser video sessions.',
+  '16777243:2': '用于多模态视觉输入与内置浏览器的视频通话/摄像头调用。',
+  // access_bluetooth -> ACCESS_BLUETOOTH
+  '16777240:0': '用于连接蓝牙耳机等外设进行语音输入与音频交互。',
+  '16777240:1': 'Use Bluetooth audio peripherals for voice input and playback.',
+  '16777240:2': '用于连接蓝牙耳机等外设进行语音输入与音频交互。',
+};
+
+const FULL_PC_PERMISSIONS = [
+  // Normal system_grant permissions
+  { name: 'ohos.permission.GET_WIFI_INFO' },
+  { name: 'ohos.permission.KEEP_BACKGROUND_RUNNING' },
+  { name: 'ohos.permission.RUNNING_LOCK' },
+  // User-grant / PC 2in1 capabilities
+  {
+    name: 'ohos.permission.READ_WRITE_USER_FILE',
+    reason: '$string:documents_dir',
+    usedScene: { abilities: ['EntryAbility'], when: 'inuse' },
+    reasonId: 16777248,
+  },
+  {
+    name: 'ohos.permission.READ_WRITE_DESKTOP_DIRECTORY',
+    reason: '$string:desktop_dir',
+    usedScene: { abilities: ['EntryAbility'], when: 'inuse' },
+    reasonId: 16777244,
+  },
+  {
+    name: 'ohos.permission.READ_PASTEBOARD',
+    reason: '$string:access_pasteboard',
+    usedScene: { abilities: ['EntryAbility'], when: 'inuse' },
+    reasonId: 16777241,
+  },
+  {
+    name: 'ohos.permission.CUSTOM_SCREEN_CAPTURE',
+    reason: '$string:screen_capture',
+    usedScene: { abilities: ['EntryAbility'], when: 'inuse' },
+    reasonId: 16777263,
+  },
+  {
+    name: 'ohos.permission.CONTROL_DEVICE',
+    reason: '$string:distributed_datasync',
+    usedScene: { abilities: ['EntryAbility'], when: 'inuse' },
+    reasonId: 16777247,
+  },
+  {
+    name: 'ohos.permission.CAMERA',
+    reason: '$string:camera',
+    usedScene: { abilities: ['EntryAbility'], when: 'inuse' },
+    reasonId: 16777243,
+  },
+  {
+    name: 'ohos.permission.ACCESS_BLUETOOTH',
+    reason: '$string:access_bluetooth',
+    usedScene: { abilities: ['EntryAbility'], when: 'inuse' },
+    reasonId: 16777240,
+  },
+];
 const STUDIO_CSS = 'ag-claude-studio.css';
 const STUDIO_JS = 'ag-claude-studio.js';
 const COPY_CHUNK = 4 * 1024 * 1024;
@@ -80,6 +180,170 @@ function patchModulesAbc(abcBuf, oldBundle, newBundle) {
   const checksum = adler32(out, 12);
   out.writeUInt32LE(checksum, 8);
   return { buf: out, count, checksum };
+}
+
+function patchResourcesIndex(buf, overrides = {}) {
+  if (buf.length < 140 || buf.subarray(0, 9).toString('ascii') !== 'RestoolV2') {
+    throw new Error('Unexpected resources.index header (expected RestoolV2)');
+  }
+  const fileSize = buf.readUInt32LE(128);
+  const dataStart = buf.readUInt32LE(136);
+  if (fileSize !== buf.length) {
+    throw new Error(`resources.index size mismatch: header=${fileSize}, actual=${buf.length}`);
+  }
+  if (buf.subarray(dataStart, dataStart + 4).toString('ascii') !== 'DATA') {
+    throw new Error(`Expected DATA block at offset ${dataStart} in resources.index`);
+  }
+  const dataSize = buf.readUInt32LE(dataStart + 4);
+  const dataEnd = dataStart + dataSize;
+  const headerAndData = Buffer.from(buf.subarray(0, dataEnd));
+
+  // Index original string pool entries in exact byte order (uint16LE len + UTF-8 bytes)
+  const poolItems = [];
+  const offToPoolIdx = new Map();
+  let sp = dataEnd;
+  while (sp < buf.length) {
+    if (sp + 2 > buf.length) throw new Error(`Truncated string pool entry at ${sp}`);
+    const byteLen = buf.readUInt16LE(sp);
+    if (sp + 2 + byteLen > buf.length) throw new Error(`Out-of-bounds string pool entry at ${sp}`);
+    offToPoolIdx.set(sp, poolItems.length);
+    poolItems.push({ origBuf: buf.subarray(sp, sp + 2 + byteLen) });
+    sp += 2 + byteLen;
+  }
+
+  // Track which (id, keyIdx) records reference each pool entry
+  const poolRefs = poolItems.map(() => []);
+  const records = [];
+  let dp = dataStart + 12;
+  while (dp < dataEnd) {
+    const id = headerAndData.readUInt32LE(dp);
+    const recSize = headerAndData.readUInt32LE(dp + 4);
+    const cnt = headerAndData.readUInt32LE(dp + 8);
+    const refs = [];
+    for (let i = 0; i < cnt; i += 1) {
+      const pairOff = dp + 12 + i * 8;
+      const keyIdx = headerAndData.readUInt32LE(pairOff);
+      const valOff = headerAndData.readUInt32LE(pairOff + 4);
+      const poolIdx = offToPoolIdx.get(valOff);
+      if (poolIdx === undefined) {
+        throw new Error(`DATA pointer ${valOff} for id=${id} key=${keyIdx} not aligned to string pool`);
+      }
+      const key = `${id}:${keyIdx}`;
+      const hasExact = Object.prototype.hasOwnProperty.call(overrides, key);
+      const hasWild = Object.prototype.hasOwnProperty.call(overrides, String(id));
+      const repl = hasExact ? overrides[key] : (hasWild ? overrides[String(id)] : null);
+      const ref = { id, keyIdx, pairOff, poolIdx, repl };
+      refs.push(ref);
+      poolRefs[poolIdx].push(ref);
+    }
+    records.push({ id, refs });
+    dp += recSize;
+  }
+  if (dp !== dataEnd) {
+    throw new Error(`DATA section end mismatch: parsed=${dp}, expected=${dataEnd}`);
+  }
+
+  // Rebuild string pool cleanly; split a shared pool slot only if different overrides diverge
+  const newPoolChunks = [];
+  let cursor = dataEnd;
+  let patchedCount = 0;
+  const encodePoolStr = (text) => {
+    const raw = Buffer.from(text, 'utf8');
+    const nulRaw = Buffer.concat([raw, Buffer.from([0])]);
+    if (nulRaw.length > 0xffff) throw new Error(`resources.index string too long (${nulRaw.length} bytes)`);
+    const entry = Buffer.allocUnsafe(2 + nulRaw.length);
+    entry.writeUInt16LE(nulRaw.length, 0);
+    nulRaw.copy(entry, 2);
+    return entry;
+  };
+
+  for (let i = 0; i < poolItems.length; i += 1) {
+    const refs = poolRefs[i];
+    const hasAnyRepl = refs.some((r) => r.repl !== null);
+    if (!hasAnyRepl) {
+      const origChunk = poolItems[i].origBuf;
+      for (const r of refs) headerAndData.writeUInt32LE(cursor, r.pairOff + 4);
+      newPoolChunks.push(origChunk);
+      cursor += origChunk.length;
+    } else {
+      const byText = new Map();
+      for (const r of refs) {
+        const chunk = r.repl !== null ? encodePoolStr(r.repl) : poolItems[i].origBuf;
+        const cacheKey = chunk.toString('hex');
+        if (!byText.has(cacheKey)) {
+          byText.set(cacheKey, { offset: cursor, chunk });
+          newPoolChunks.push(chunk);
+          cursor += chunk.length;
+        }
+        headerAndData.writeUInt32LE(byText.get(cacheKey).offset, r.pairOff + 4);
+        if (r.repl !== null) patchedCount += 1;
+      }
+    }
+  }
+
+  const out = Buffer.concat([headerAndData, ...newPoolChunks]);
+  out.writeUInt32LE(out.length, 128);
+
+  // Post-build pointer integrity verification
+  for (const rec of records) {
+    for (const r of rec.refs) {
+      const off = out.readUInt32LE(r.pairOff + 4);
+      if (off < dataEnd || off + 2 > out.length) {
+        throw new Error(`Invalid rebuilt offset ${off} for id=${rec.id} key=${r.keyIdx}`);
+      }
+      const len = out.readUInt16LE(off);
+      if (off + 2 + len > out.length) {
+        throw new Error(`Rebuilt string overflows buffer for id=${rec.id} key=${r.keyIdx}`);
+      }
+      if (r.repl !== null) {
+        const decoded = out.subarray(off + 2, off + 2 + len).toString('utf8').replace(/\0$/, '');
+        if (decoded !== r.repl) {
+          throw new Error(`Round-trip mismatch for id=${rec.id} key=${r.keyIdx}: got ${JSON.stringify(decoded)}`);
+        }
+      }
+    }
+  }
+
+  return { buf: out, patchedCount, recordCount: records.length };
+}
+
+function patchHubMainJs(srcText) {
+  let out = srcText;
+  const rules = [
+    ['hD("app.name","Antigravity")', 'hD("app.name","ArkGravity")', 1],
+    ['hD("app.description","Google Antigravity - Experience liftoff")', 'hD("app.description","ArkGravity - Experience liftoff")', 1],
+    ['b.product?.nameShort??"Antigravity"', 'b.product?.nameShort??"ArkGravity"', 2],
+    ['c?"Jetski":"Antigravity"', 'c?"Jetski":"ArkGravity"', 1],
+    ['b.startsWith("antigravity")?"Antigravity"', 'b.startsWith("antigravity")?"ArkGravity"', 1],
+    ['H.appName="Antigravity"', 'H.appName="ArkGravity"', 1],
+  ];
+  let total = 0;
+  for (const [needle, repl, expected] of rules) {
+    const parts = out.split(needle);
+    const found = parts.length - 1;
+    if (found !== expected) {
+      throw new Error(`hub.zip/main.js anchor mismatch for ${JSON.stringify(needle)}: expected ${expected}, found ${found}`);
+    }
+    out = parts.join(repl);
+    total += found;
+  }
+  return { text: out, count: total };
+}
+
+function patchExactText(buf, label, rules) {
+  let text = buf.toString('utf8');
+  let total = 0;
+  for (const [needle, repl, expected] of rules) {
+    const parts = text.split(needle);
+    const found = parts.length - 1;
+    if (found !== expected) {
+      throw new Error(`${label} anchor mismatch for ${JSON.stringify(needle)}: expected ${expected}, found ${found}`);
+    }
+    text = parts.join(repl);
+    total += found;
+  }
+  const out = Buffer.from(text, 'utf8');
+  return { buf: out, crc: crc32(out), count: total };
 }
 
 function findEocd(fd, fileSize) {
@@ -332,6 +596,19 @@ function buildPatchedHubZip(origHubBuf, patchedHtmlBuf, studioCssBuf, studioJsBu
         crc: crc32(patchedHtmlBuf),
         uncompSize: patchedHtmlBuf.length,
       }, compData);
+    } else if (e.name === 'main.js') {
+      const rawComp = origHubBuf.subarray(e.dataOffset, e.dataOffset + e.compSize);
+      const rawData = (e.method === 0 ? rawComp : zlib.inflateRawSync(rawComp)).toString('utf8');
+      const { text: patchedMainText, count: mainPatchCount } = patchHubMainJs(rawData);
+      const patchedMainBuf = Buffer.from(patchedMainText, 'utf8');
+      const compData = zlib.deflateRawSync(patchedMainBuf);
+      console.log(`Patched hub.zip/main.js (${mainPatchCount} UI brand replacements)`);
+      pushEntry({
+        ...e,
+        method: 8,
+        crc: crc32(patchedMainBuf),
+        uncompSize: patchedMainBuf.length,
+      }, compData);
     } else {
       const rawComp = origHubBuf.subarray(e.dataOffset, e.dataOffset + e.compSize);
       pushEntry(e, rawComp);
@@ -379,10 +656,10 @@ function main() {
   let inputHap = INPUT_HAP;
   let outputHap = OUTPUT_HAP;
   let preExportedDir = null;
-  let extraPerms = false;
+  let fullPerms = true;
   let extractArgs = null;
   let versionName = '2.43.1';
-  let versionCode = 2043003;
+  let versionCode = 2043004;
   let bundleName = DEFAULT_BUNDLE_NAME;
   let replaceLsPath = null;
   let replaceHubPath = null;
@@ -412,7 +689,9 @@ function main() {
     } else if (arg === '--replace-hub' && args[i + 1]) {
       replaceHubPath = path.resolve(args[++i]);
     } else if (arg === '--extra-perms') {
-      extraPerms = true;
+      fullPerms = true;
+    } else if (arg === '--minimal-perms') {
+      fullPerms = false;
     }
   }
 
@@ -567,24 +846,59 @@ function main() {
     } else {
       entryAbility.metadata.push({ name: 'ohos.ability.window.isMaximize', value: 'true' });
     }
-    if (extraPerms) {
+    if (fullPerms) {
       if (!Array.isArray(moduleDoc.module.requestPermissions)) moduleDoc.module.requestPermissions = [];
       const existingNames = new Set(moduleDoc.module.requestPermissions.map((p) => p && p.name));
-      for (const permName of ['ohos.permission.READ_WRITE_DESKTOP_DIRECTORY', 'ohos.permission.READ_PASTEBOARD']) {
-        if (!existingNames.has(permName)) {
-          moduleDoc.module.requestPermissions.push({
-            name: permName,
-            reason: '$string:project_documents_reason',
-            usedScene: { abilities: ['EntryAbility'], when: 'inuse' },
-            reasonId: 16777274,
-          });
-          console.log(`Added opt-in permission: ${permName}`);
+      let addedCount = 0;
+      for (const permObj of FULL_PC_PERMISSIONS) {
+        if (!existingNames.has(permObj.name)) {
+          moduleDoc.module.requestPermissions.push(JSON.parse(JSON.stringify(permObj)));
+          existingNames.add(permObj.name);
+          addedCount += 1;
+          console.log(`Added PC permission: ${permObj.name}`);
         }
       }
+      console.log(`Full PC permissions enabled: added ${addedCount}, total ${moduleDoc.module.requestPermissions.length}`);
     }
     const patchedModuleJsonBuf = Buffer.from(JSON.stringify(moduleDoc), 'utf8');
     const patchedModuleJsonCrc = crc32(patchedModuleJsonBuf);
-    console.log(`Will patch ${MODULE_JSON_ENTRY} (${origModuleJsonBuf.length} -> ${patchedModuleJsonBuf.length} bytes, version=${versionName}/${versionCode}, isMaximize=true, extraPerms=${extraPerms})`);
+    console.log(`Will patch ${MODULE_JSON_ENTRY} (${origModuleJsonBuf.length} -> ${patchedModuleJsonBuf.length} bytes, version=${versionName}/${versionCode}, isMaximize=true, fullPerms=${fullPerms})`);
+
+    const resIdxEntry = hapEntries.find((e) => e.name === RESOURCES_INDEX_ENTRY);
+    if (!resIdxEntry) throw new Error(`${RESOURCES_INDEX_ENTRY} not found in ${inputHap}`);
+    const origResIdxBuf = Buffer.allocUnsafe(resIdxEntry.compSize);
+    fs.readSync(inFd, origResIdxBuf, 0, resIdxEntry.compSize, resIdxEntry.dataOffset);
+    const resIdxPatched = patchResourcesIndex(origResIdxBuf, RESOURCE_TEXT_OVERRIDES);
+    const patchedResIdx = { buf: resIdxPatched.buf, crc: crc32(resIdxPatched.buf) };
+    console.log(`Will patch ${RESOURCES_INDEX_ENTRY} (${origResIdxBuf.length} -> ${resIdxPatched.buf.length} bytes, ${resIdxPatched.patchedCount} string slots updated across ${resIdxPatched.recordCount} records)`);
+
+    const readEntryBuf = (entryName) => {
+      const ent = hapEntries.find((e) => e.name === entryName);
+      if (!ent) throw new Error(`${entryName} not found in ${inputHap}`);
+      const b = Buffer.allocUnsafe(ent.compSize);
+      fs.readSync(inFd, b, 0, ent.compSize, ent.dataOffset);
+      return b;
+    };
+    const patchedTray = patchExactText(readEntryBuf(TRAY_ENTRY), TRAY_ENTRY, [
+      ['const base = electron_1.app.getName();', "const base = 'ArkGravity';", 1],
+      [': electron_1.app.getName());', ": 'ArkGravity');", 1],
+    ]);
+    console.log(`Will patch ${TRAY_ENTRY} (${patchedTray.count} replacements)`);
+
+    const patchedMain = patchExactText(readEntryBuf(MAIN_ENTRY), MAIN_ENTRY, [
+      ['label: `Open ${electron_1.app.getName()}`,', "label: 'Open ArkGravity',", 1],
+    ]);
+    console.log(`Will patch ${MAIN_ENTRY} (${patchedMain.count} replacements)`);
+
+    const patchedPcMain = patchExactText(readEntryBuf(PC_MAIN_ENTRY), PC_MAIN_ENTRY, [
+      ["'关于 Antigravity'", "'关于 ArkGravity'", 1],
+    ]);
+    console.log(`Will patch ${PC_MAIN_ENTRY} (${patchedPcMain.count} replacements)`);
+
+    const patchedPcProjects = patchExactText(readEntryBuf(PC_PROJECTS_ENTRY), PC_PROJECTS_ENTRY, [
+      ["title:'Antigravity'", "title:'ArkGravity'", 2],
+    ]);
+    console.log(`Will patch ${PC_PROJECTS_ENTRY} (${patchedPcProjects.count} replacements)`);
 
     let patchedPackInfo = null;
     const packInfoEntry = hapEntries.find((e) => e.name === PACK_INFO_ENTRY);
@@ -633,6 +947,11 @@ function main() {
     const replacements = new Map();
     replacements.set(HUB_ENTRY, { buf: newHubBuf, crc: newHubCrc });
     replacements.set(MODULE_JSON_ENTRY, { buf: patchedModuleJsonBuf, crc: patchedModuleJsonCrc });
+    replacements.set(RESOURCES_INDEX_ENTRY, patchedResIdx);
+    replacements.set(TRAY_ENTRY, { buf: patchedTray.buf, crc: patchedTray.crc });
+    replacements.set(MAIN_ENTRY, { buf: patchedMain.buf, crc: patchedMain.crc });
+    replacements.set(PC_MAIN_ENTRY, { buf: patchedPcMain.buf, crc: patchedPcMain.crc });
+    replacements.set(PC_PROJECTS_ENTRY, { buf: patchedPcProjects.buf, crc: patchedPcProjects.crc });
     if (patchedPackInfo) replacements.set(PACK_INFO_ENTRY, patchedPackInfo);
     if (patchedAbc) replacements.set(ABC_ENTRY, patchedAbc);
     if (patchedUtils) replacements.set(UTILS_ENTRY, patchedUtils);
