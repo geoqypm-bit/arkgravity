@@ -1848,7 +1848,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
 
         // Self-contained WebGL2 renderer (runs identically in Blob Worker or main-thread fallback)
         function createSplashRenderer(canvas, initW, initH, initDpr, elAtlas, lblAtlas, elements, hooks) {
-          const MIN_LAUNCH_AT = 4.25;
+          const MIN_LAUNCH_AT = 4.55;
           const HOLD_TIMEOUT_AT = 15.0;
           const LAUNCH_FADE_DUR = 0.40;
           const MAX_LONG_EDGE = 2000;
@@ -1857,6 +1857,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             powerPreference: 'high-performance',
             antialias: true,
             alpha: true,
+            depth: true,
           };
           let gl = canvas.getContext('webgl2', glOpts);
           const isWebGL2 = Boolean(gl);
@@ -2046,24 +2047,58 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             );
 
             morphProg = makeProgram(
-              'attribute vec2 aStarPos; attribute vec2 aMidPos; attribute vec2 aArchPos; attribute float aEdge; uniform vec2 uRes; uniform float uScale; uniform float uMorph; uniform float uTiltX; uniform vec2 uOffsetPx; varying vec2 vPosN; varying float vDepth; varying float vEdge;' +
+              'attribute vec2 aStarPos; attribute vec2 aArchPos; attribute vec2 aUV;' +
+              'uniform vec2 uRes; uniform float uScale; uniform float uMorph; uniform vec2 uOffsetPx;' +
+              'varying vec2 vPosN; varying vec2 vStarOrig; varying vec3 vNormal; varying float vEdge; varying float vShadeAmt; varying float vHeight;' +
+              'vec3 evalTent(vec2 sp, float roll, float pitch, float yaw, float tentAmt) {' +
+              '  float cr = cos(roll), sr = sin(roll);' +
+              '  vec2 p = vec2(sp.x * cr - sp.y * sr, sp.x * sr + sp.y * cr);' +
+              '  float r2 = dot(p, p);' +
+              '  float dome = exp(-r2 * 2.9);' +
+              '  float z = (dome * 1.18 - 0.24 - clamp(r2, 0.0, 1.0) * 0.16) * tentAmt;' +
+              '  p *= mix(1.0, 0.92 + 0.14 * dome, tentAmt);' +
+              '  float cp = cos(pitch), sp_ = sin(pitch);' +
+              '  float y1 = p.y * cp + z * sp_;' +
+              '  float z1 = -p.y * sp_ + z * cp;' +
+              '  float cy = cos(yaw), sy = sin(yaw);' +
+              '  float x2 = p.x * cy + z1 * sy;' +
+              '  float z2 = -p.x * sy + z1 * cy;' +
+              '  return vec3(x2, y1, z2);' +
+              '}' +
               'void main() {' +
-              '  vEdge = aEdge; float im = 1.0 - uMorph; vec2 pos2d = im * im * aStarPos + 2.0 * im * uMorph * aMidPos + uMorph * uMorph * aArchPos;' +
-              '  float ca = cos(uTiltX), sa = sin(uTiltX); pos2d = vec2(pos2d.x * ca - pos2d.y * sa, pos2d.x * sa + pos2d.y * ca);' +
-              '  vPosN = pos2d; vDepth = 0.0;' +
-              '  vec2 clip = (pos2d * uScale + uOffsetPx) / (uRes * 0.5); gl_Position = vec4(clip.x, clip.y, 0.0, 1.0);' +
+              '  vEdge = aUV.y; vStarOrig = aStarPos;' +
+              '  float tentAmt = smoothstep(0.0, 0.40, uMorph);' +
+              '  float roll = -0.7854 * smoothstep(0.0, 0.56, uMorph);' +
+              '  float pitch = 1.34 * smoothstep(0.08, 0.64, uMorph);' +
+              '  float yaw = 0.28 * sin(clamp(uMorph / 0.88, 0.0, 1.0) * 3.14159265);' +
+              '  float archBlend = smoothstep(0.46, 1.0, uMorph);' +
+              '  vec3 p0 = evalTent(aStarPos, roll, pitch, yaw, tentAmt);' +
+              '  float eps = 0.015;' +
+              '  vec3 px = evalTent(aStarPos + vec2(eps, 0.0), roll, pitch, yaw, tentAmt);' +
+              '  vec3 py = evalTent(aStarPos + vec2(0.0, eps), roll, pitch, yaw, tentAmt);' +
+              '  vec3 nTent = normalize(cross(px - p0, py - p0));' +
+              '  if (nTent.z < 0.0) nTent = -nTent;' +
+              '  vec3 finalP = mix(p0, vec3(aArchPos, 0.0), archBlend);' +
+              '  vec3 finalN = normalize(mix(nTent, vec3(0.0, 0.0, 1.0), archBlend));' +
+              '  float persp = 4.2 / max(1.5, 4.2 - finalP.z * 0.95);' +
+              '  vec2 proj2d = finalP.xy * persp;' +
+              '  vPosN = proj2d; vNormal = finalN; vShadeAmt = tentAmt * (1.0 - archBlend); vHeight = finalP.y;' +
+              '  vec2 clip = (proj2d * uScale + uOffsetPx) / (uRes * 0.5);' +
+              '  gl_Position = vec4(clip.x, clip.y, clamp(-finalP.z * 0.35, -0.95, 0.95), 1.0);' +
               '}',
-              'precision highp float; varying vec2 vPosN; varying float vDepth; varying float vEdge; uniform float uAlpha; uniform float uBloomFill; uniform float uGlint; uniform float uArchMix; uniform float uSheenPhase;' +
+              'precision highp float;' +
+              'varying vec2 vPosN; varying vec2 vStarOrig; varying vec3 vNormal; varying float vEdge; varying float vShadeAmt; varying float vHeight;' +
+              'uniform float uAlpha; uniform float uBloomFill; uniform float uGlint; uniform float uArchMix; uniform float uSheenPhase;' +
               'void main() {' +
               '  if (uAlpha <= 0.005) discard; float distC = length(vPosN);' +
               '  float bloomMask = uBloomFill >= 0.999 ? 1.0 : smoothstep(uBloomFill * 1.28, uBloomFill * 1.28 - 0.38, distC);' +
               '  if (bloomMask <= 0.004) discard;' +
               '  vec3 gBlue = vec3(0.259, 0.522, 0.957); vec3 gRed = vec3(0.918, 0.263, 0.208); vec3 gYel = vec3(0.984, 0.737, 0.020); vec3 gGrn = vec3(0.204, 0.659, 0.325);' +
               '  vec3 starCol = gBlue;' +
-              '  starCol = mix(starCol, gYel, smoothstep(0.88, 0.0, length(vPosN - vec2(-0.62, 0.04))));' +
-              '  starCol = mix(starCol, gRed, smoothstep(0.76, 0.0, length(vPosN - vec2(-0.04, 0.64))));' +
-              '  starCol = mix(starCol, gGrn, smoothstep(0.78, 0.0, length(vPosN - vec2(-0.10, -0.62))));' +
-              '  starCol = mix(starCol, gBlue, smoothstep(0.78, 0.0, length(vPosN - vec2(0.58, 0.02))) * 0.78);' +
+              '  starCol = mix(starCol, gYel, smoothstep(0.88, 0.0, length(vStarOrig - vec2(-0.62, 0.04))));' +
+              '  starCol = mix(starCol, gRed, smoothstep(0.76, 0.0, length(vStarOrig - vec2(-0.04, 0.64))));' +
+              '  starCol = mix(starCol, gGrn, smoothstep(0.78, 0.0, length(vStarOrig - vec2(-0.10, -0.62))));' +
+              '  starCol = mix(starCol, gBlue, smoothstep(0.78, 0.0, length(vStarOrig - vec2(0.58, 0.02))) * 0.78);' +
               '  vec2 svgUv = vec2((vPosN.x * 75.0 + 89.8727) / 180.0, (90.0 - vPosN.y * 75.0) / 180.0);' +
               '  vec2 lgDir = vec2(0.64, -0.78);' +
               '  float lgT = clamp(dot(svgUv - vec2(0.18, 0.90), lgDir) / dot(lgDir, lgDir), 0.0, 1.0);' +
@@ -2075,9 +2110,18 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  archCol = mix(archCol, gYel, aYel);' +
               '  float aRed = 1.0 - clamp(length(svgUv - vec2(0.62, 0.16)) / 0.42, 0.0, 1.0);' +
               '  archCol = mix(archCol, gRed, aRed);' +
-              '  vec3 col = mix(starCol, archCol, uArchMix) + vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.72;' +
+              '  vec3 baseCol = mix(starCol, archCol, uArchMix);' +
+              '  vec3 N = normalize(vNormal);' +
+              '  vec3 L = normalize(vec3(-0.35, 0.55, 0.76));' +
+              '  vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));' +
+              '  float ndotl = clamp(dot(N, L), 0.0, 1.0);' +
+              '  float wrapDiff = 0.80 + 0.24 * ndotl;' +
+              '  float spec = pow(max(dot(N, H), 0.0), 22.0) * 0.16;' +
+              '  float rimLift = pow(1.0 - clamp(abs(N.z), 0.0, 1.0), 2.2) * 0.09;' +
+              '  vec3 litCol = baseCol * wrapDiff + vec3(0.92, 0.96, 1.0) * spec + mix(baseCol, vec3(0.35, 0.62, 1.0), 0.5) * rimLift;' +
+              '  vec3 col = mix(baseCol, litCol, vShadeAmt) + vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.65;' +
               '  float diag = vPosN.x * 0.7 + vPosN.y * 0.7;' +
-              '  float sheenAmt = uArchMix < 0.99 ? 0.24 : 0.08;' +
+              '  float sheenAmt = uArchMix < 0.99 ? 0.22 : 0.08;' +
               '  col += vec3(1.0, 0.98, 0.94) * exp(-pow(diag - uSheenPhase, 2.0) * 16.0) * sheenAmt;' +
               '  float edgeSoft = smoothstep(0.0, 0.04, vEdge + 1.0) * smoothstep(0.0, 0.04, 1.0 - vEdge);' +
               '  float finalA = uAlpha * bloomMask * mix(0.92, 1.0, edgeSoft);' +
@@ -2139,13 +2183,11 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             },
             morph: {
               aStarPos: gl.getAttribLocation(morphProg, 'aStarPos'),
-              aMidPos: gl.getAttribLocation(morphProg, 'aMidPos'),
               aArchPos: gl.getAttribLocation(morphProg, 'aArchPos'),
-              aEdge: gl.getAttribLocation(morphProg, 'aEdge'),
+              aUV: gl.getAttribLocation(morphProg, 'aUV'),
               uRes: gl.getUniformLocation(morphProg, 'uRes'),
               uScale: gl.getUniformLocation(morphProg, 'uScale'),
               uMorph: gl.getUniformLocation(morphProg, 'uMorph'),
-              uTiltX: gl.getUniformLocation(morphProg, 'uTiltX'),
               uOffsetPx: gl.getUniformLocation(morphProg, 'uOffsetPx'),
               uAlpha: gl.getUniformLocation(morphProg, 'uAlpha'),
               uBloomFill: gl.getUniformLocation(morphProg, 'uBloomFill'),
@@ -2163,8 +2205,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
           gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 
-          const MESH_U = 64, MESH_V = 24;
-          const starVerts = [], midVerts = [], archVerts = [], edgeVerts = [];
+          const MESH_U = 64, MESH_V = 32;
+          const starVerts = [], archVerts = [], uvVerts = [];
           const sampleStarUV = (u, v) => {
             const au = Math.abs(u);
             return [u * 0.96, Math.pow(Math.max(0, 1 - Math.pow(au, 0.56)), 1 / 0.56) * 0.96 * v];
@@ -2178,28 +2220,22 @@ def build_splash_snippet(is_preview: bool = False) -> str:
                 const qu = quads[q][0], qv = quads[q][1];
                 const sp = sampleStarUV(qu, qv);
                 const ap = sampleOfficialArchUV(qu, qv);
-                const midX = lerp(sp[0], ap[0], 0.55);
-                const midY = lerp(sp[1], ap[1], 0.55) + (1.0 - qu * qu) * (qv < 0 ? 0.24 : -0.06);
                 starVerts.push(sp[0], sp[1]);
-                midVerts.push(midX, midY);
                 archVerts.push(ap[0], ap[1]);
-                edgeVerts.push(qv);
+                uvVerts.push(qu, qv);
               }
             }
           }
           const morphStarBuf = gl.createBuffer();
           gl.bindBuffer(gl.ARRAY_BUFFER, morphStarBuf);
           gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(starVerts), gl.STATIC_DRAW);
-          const morphMidBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, morphMidBuf);
-          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(midVerts), gl.STATIC_DRAW);
           const morphArchBuf = gl.createBuffer();
           gl.bindBuffer(gl.ARRAY_BUFFER, morphArchBuf);
           gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(archVerts), gl.STATIC_DRAW);
-          const morphEdgeBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, morphEdgeBuf);
-          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(edgeVerts), gl.STATIC_DRAW);
-          const morphVertCount = edgeVerts.length;
+          const morphUvBuf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, morphUvBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uvVerts), gl.STATIC_DRAW);
+          const morphVertCount = uvVerts.length / 2;
 
           const allocDynBuf = (byteLen) => {
             const b = gl.createBuffer();
@@ -2348,7 +2384,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           // Pre-compile all 7 hardware shader pipelines at t=0 to eliminate first-draw stalls during transitions.
           function warmupShaders() {
             gl.clearColor(0.0, 0.0, 0.0, 0.0);
-            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -2426,13 +2462,11 @@ def build_splash_snippet(is_preview: bool = False) -> str:
 
             gl.useProgram(morphProg);
             gl.bindBuffer(gl.ARRAY_BUFFER, morphStarBuf); gl.enableVertexAttribArray(loc.morph.aStarPos); gl.vertexAttribPointer(loc.morph.aStarPos, 2, gl.FLOAT, false, 0, 0);
-            gl.bindBuffer(gl.ARRAY_BUFFER, morphMidBuf); gl.enableVertexAttribArray(loc.morph.aMidPos); gl.vertexAttribPointer(loc.morph.aMidPos, 2, gl.FLOAT, false, 0, 0);
             gl.bindBuffer(gl.ARRAY_BUFFER, morphArchBuf); gl.enableVertexAttribArray(loc.morph.aArchPos); gl.vertexAttribPointer(loc.morph.aArchPos, 2, gl.FLOAT, false, 0, 0);
-            gl.bindBuffer(gl.ARRAY_BUFFER, morphEdgeBuf); gl.enableVertexAttribArray(loc.morph.aEdge); gl.vertexAttribPointer(loc.morph.aEdge, 1, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, morphUvBuf); gl.enableVertexAttribArray(loc.morph.aUV); gl.vertexAttribPointer(loc.morph.aUV, 2, gl.FLOAT, false, 0, 0);
             gl.uniform2f(loc.morph.uRes, W, H);
             gl.uniform1f(loc.morph.uScale, archBaseScale);
             gl.uniform1f(loc.morph.uMorph, 0.5);
-            gl.uniform1f(loc.morph.uTiltX, 0.0);
             gl.uniform2f(loc.morph.uOffsetPx, 0.0, 0.0);
             gl.uniform1f(loc.morph.uAlpha, 0.0);
             gl.uniform1f(loc.morph.uBloomFill, 1.0);
@@ -2443,7 +2477,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
 
             gl.flush();
             gl.clearColor(0.0, 0.0, 0.0, 0.0);
-            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
           }
           try { warmupShaders(); } catch {}
 
@@ -2483,7 +2517,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             }
 
             gl.clearColor(0.0, 0.0, 0.0, 0.0);
-            gl.clear(gl.COLOR_BUFFER_BIT);
+            gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
             gl.enable(gl.BLEND);
             gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
 
@@ -2670,19 +2704,17 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             }
 
             if (t >= 2.80 && !launchStarted && !hideLogo) {
-              const bloomFill = t >= 4.05 ? 1.0 : easeInOutSine((t - 2.80) / 0.52);
-              const fillIn = t >= 4.05 ? 1.0 : easeInOutSine((t - 2.80) / 0.46);
-              const starGlint = t >= 2.88 && t <= 3.40 ? Math.sin(((t - 2.88) / 0.52) * Math.PI) * 0.75 : 0.0;
-              const morph = t >= 4.05 ? 1.0 : (t >= 3.25 ? easeInOutSine((t - 3.25) / 0.80) : 0.0);
-              const archMix = t >= 4.00 ? 1.0 : (t >= 3.25 ? easeInOutSine((t - 3.25) / 0.75) : 0.0);
-              const morphGlint = t >= 3.25 && t <= 4.05 ? Math.sin(morph * Math.PI) * 0.45 : 0.0;
+              const bloomFill = t >= 4.35 ? 1.0 : easeInOutSine((t - 2.80) / 0.52);
+              const fillIn = t >= 4.35 ? 1.0 : easeInOutSine((t - 2.80) / 0.46);
+              const starGlint = t >= 2.88 && t <= 3.35 ? Math.sin(((t - 2.88) / 0.47) * Math.PI) * 0.72 : 0.0;
+              const morph = t >= 4.35 ? 1.0 : (t >= 3.20 ? easeInOutSine((t - 3.20) / 1.15) : 0.0);
+              const archMix = t >= 4.30 ? 1.0 : (t >= 3.25 ? easeInOutSine((t - 3.25) / 1.05) : 0.0);
+              const morphGlint = t >= 3.20 && t <= 4.35 ? Math.sin(morph * Math.PI) * 0.35 : 0.0;
               const glint = Math.max(starGlint, morphGlint);
-              const morphRot = t >= 3.25 && t < 4.05 ? -Math.sin(morph * Math.PI) * 0.14 : 0.0;
-              const morphScale = t >= 3.25 && t < 4.05 ? (1.0 - 0.06 * Math.sin(morph * Math.PI)) : 1.0;
 
               // Subtle idle breathing: scale 1.0 <-> 1.03 + periodic diagonal sheen sweep
-              const breathScale = t >= 4.05 ? (1.015 + 0.015 * Math.sin((t - 4.05) * 2.4)) : 1.0;
-              const sheenCycle = t >= 4.05 ? (((t - 4.05) % 2.2) / 1.3) : clamp01((t - 3.45) / 0.60);
+              const breathScale = t >= 4.35 ? (1.015 + 0.015 * Math.sin((t - 4.35) * 2.4)) : 1.0;
+              const sheenCycle = t >= 4.35 ? (((t - 4.35) % 2.2) / 1.3) : clamp01((t - 3.70) / 0.65);
               const sheen = sheenCycle <= 1.0 ? lerp(-1.5, 1.6, sheenCycle) : 2.6;
 
               gl.useProgram(morphProg);
@@ -2692,20 +2724,27 @@ def build_splash_snippet(is_preview: bool = False) -> str:
                 gl.vertexAttribPointer(aLoc, size, gl.FLOAT, false, 0, 0);
               };
               bindMorph(morphStarBuf, loc.morph.aStarPos, 2);
-              bindMorph(morphMidBuf, loc.morph.aMidPos, 2);
               bindMorph(morphArchBuf, loc.morph.aArchPos, 2);
-              bindMorph(morphEdgeBuf, loc.morph.aEdge, 1);
+              bindMorph(morphUvBuf, loc.morph.aUV, 2);
               gl.uniform2f(loc.morph.uRes, W, H);
-              gl.uniform1f(loc.morph.uScale, archBaseScale * lerp(0.88, 1.0, fillIn) * morphScale * breathScale);
+              gl.uniform1f(loc.morph.uScale, archBaseScale * lerp(0.88, 1.0, fillIn) * breathScale);
               gl.uniform1f(loc.morph.uMorph, morph);
-              gl.uniform1f(loc.morph.uTiltX, morphRot);
               gl.uniform2f(loc.morph.uOffsetPx, 0.0, 0.0);
               gl.uniform1f(loc.morph.uAlpha, fillIn);
               gl.uniform1f(loc.morph.uBloomFill, bloomFill);
               gl.uniform1f(loc.morph.uGlint, glint);
               gl.uniform1f(loc.morph.uArchMix, archMix);
               gl.uniform1f(loc.morph.uSheenPhase, sheen);
+              const useDepth = morph > 0.001 && morph < 0.999;
+              if (useDepth) {
+                gl.enable(gl.DEPTH_TEST);
+                gl.depthFunc(gl.LEQUAL);
+                gl.depthMask(true);
+              }
               gl.drawArrays(gl.TRIANGLES, 0, morphVertCount);
+              if (useDepth) {
+                gl.disable(gl.DEPTH_TEST);
+              }
             }
 
             if (hideLogo && !logoClearedNotified) {

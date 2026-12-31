@@ -4,6 +4,7 @@
 
 ## 本版更新内容
 
+- **开屏 Gemini → Antigravity 3D 拱起帐篷变形动画（`2043008`）**：参考逆序 3D 折纸过渡重建 `morphProg` WebGL2/GLSL 着色器与 `64×32` 网格：四角星旋转 `-45°` 并在中心拱起为 3D 山峰穹顶、四脚前倾下垂带轻微 `yaw` 分离与深度遮挡（`DEPTH_TEST` 仅在变形区间开启并立即关闭，不影响粒子/2D 图层），再柔和熔合为官方 Antigravity A 标；起止帧（`uMorph = 0 / 1`）严格对齐原轮廓与平涂颜色，保留 `clearLogo → logoCleared` 零双影握手。
 - **CUA 原生稳定性与自签包截屏回退修复 + 打包自动备份（`2043008`）**：
   - 修复 `native/ark-cua.c` 退出时因 HarmonyOS C++ IPC NDK `.fini_array` 析构触发的 `SIGSEGV (EXIT=139)`，改为 `fflush(stdout); fflush(stderr); _exit(rc);`；同时用 POSIX `nanosleep` 替换 `usleep` 实现零编译警告。
   - 在 `dist/ark-ohos-bridge.cjs` 中新增仅绑定 `127.0.0.1:0` 且带随机 32 字节 Bearer Token 校验（`crypto.timingSafeEqual`）的 `/capture` 回环端点（写入 `~/.gemini/antigravity/.ark-bridge.json`，`will-quit` 自动清理）。
