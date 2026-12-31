@@ -17,6 +17,7 @@ const PATHS_ENTRY = 'resources/resfile/resources/app/dist/paths.js';
 const HARMONY_ENTRY = 'resources/resfile/resources/app/harmony.cjs';
 const LS_BIN_ENTRY = 'libs/arm64-v8a/agy.bin';
 const MODULE_JSON_ENTRY = 'module.json';
+const PACK_INFO_ENTRY = 'pack.info';
 const STUDIO_CSS = 'ag-claude-studio.css';
 const STUDIO_JS = 'ag-claude-studio.js';
 const COPY_CHUNK = 4 * 1024 * 1024;
@@ -340,7 +341,7 @@ function main() {
   let extraPerms = false;
   let extractArgs = null;
   let versionName = '2.43.1';
-  let versionCode = 2043001;
+  let versionCode = 2043002;
   let replaceLsPath = null;
   let replaceHubPath = null;
 
@@ -531,6 +532,21 @@ function main() {
     const patchedModuleJsonCrc = crc32(patchedModuleJsonBuf);
     console.log(`Will patch ${MODULE_JSON_ENTRY} (${origModuleJsonBuf.length} -> ${patchedModuleJsonBuf.length} bytes, version=${versionName}/${versionCode}, isMaximize=true, extraPerms=${extraPerms})`);
 
+    let patchedPackInfo = null;
+    const packInfoEntry = hapEntries.find((e) => e.name === PACK_INFO_ENTRY);
+    if (packInfoEntry) {
+      const origPackInfoBuf = Buffer.allocUnsafe(packInfoEntry.compSize);
+      fs.readSync(inFd, origPackInfoBuf, 0, packInfoEntry.compSize, packInfoEntry.dataOffset);
+      const packDoc = JSON.parse(origPackInfoBuf.toString('utf8'));
+      if (packDoc?.summary?.app?.version) {
+        packDoc.summary.app.version.code = versionCode;
+        packDoc.summary.app.version.name = versionName;
+      }
+      const buf = Buffer.from(JSON.stringify(packDoc), 'utf8');
+      patchedPackInfo = { buf, crc: crc32(buf) };
+      console.log(`Will patch ${PACK_INFO_ENTRY} (${origPackInfoBuf.length} -> ${buf.length} bytes, version=${versionName}/${versionCode})`);
+    }
+
     const { buf: newHubBuf, entryCount: newHubEntries } = buildPatchedHubZip(
       origHubBuf,
       patchedHtmlBuf,
@@ -549,6 +565,7 @@ function main() {
     const replacements = new Map();
     replacements.set(HUB_ENTRY, { buf: newHubBuf, crc: newHubCrc });
     replacements.set(MODULE_JSON_ENTRY, { buf: patchedModuleJsonBuf, crc: patchedModuleJsonCrc });
+    if (patchedPackInfo) replacements.set(PACK_INFO_ENTRY, patchedPackInfo);
     if (patchedUtils) replacements.set(UTILS_ENTRY, patchedUtils);
     if (patchedToolEnv) replacements.set(TOOL_ENV_ENTRY, patchedToolEnv);
     if (patchedPaths) replacements.set(PATHS_ENTRY, patchedPaths);

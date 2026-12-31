@@ -2610,7 +2610,7 @@ def patch_electron_utils_js(code: str) -> str:
         "        // eslint-disable-next-line no-restricted-syntax -- Hub windows draw custom caption controls on Windows/Linux and use native traffic lights on macOS\n"
         "        titleBarStyle: 'default',\n"
         "        titleBarOverlay: false,\n"
-        "        autoHideMenuBar: true,\n"
+        "        autoHideMenuBar: false,\n"
         "        backgroundColor: '#0B0E14',\n"
         "        ...(inactive ? { show: false } : {}),"
     )
@@ -2637,8 +2637,14 @@ def patch_electron_utils_js(code: str) -> str:
         "    }"
     )
     show_replacement = (
-        "    win.setAutoHideMenuBar?.(true);\n"
+        "    win.setAutoHideMenuBar?.(false);\n"
         "    win.setMenuBarVisibility?.(false);\n"
+        "    win.once?.('show', () => {\n"
+        "        if (!win.isDestroyed?.()) {\n"
+        "            win.setAutoHideMenuBar?.(false);\n"
+        "            win.setMenuBarVisibility?.(false);\n"
+        "        }\n"
+        "    });\n"
         "    if (initialWindowState.isFullScreen) {\n"
         "        if (!win.isFullScreen?.()) {\n"
         "            win.setFullScreen?.(true);\n"
