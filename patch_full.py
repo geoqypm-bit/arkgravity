@@ -1905,7 +1905,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
 
         // Self-contained WebGL2 renderer (runs identically in Blob Worker or main-thread fallback)
         function createSplashRenderer(canvas, initW, initH, initDpr, elAtlas, lblAtlas, elements, hooks) {
-          const MIN_LAUNCH_AT = 4.55;
+          const MIN_LAUNCH_AT = 4.25;
           const HOLD_TIMEOUT_AT = 15.0;
           const LAUNCH_FADE_DUR = 0.40;
           const MAX_LONG_EDGE = 2400;
@@ -2119,20 +2119,23 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  vEdge = aUV.y; vStarOrig = aStarPos;' +
               '  float m = clamp(uMorph, 0.0, 1.0);' +
               '  float env = sin(m * 3.14159265);' +
-              '  vec2 p2 = mix(aStarPos, aArchPos, m);' +
-              '  float archPull = (1.0 - aUV.x * aUV.x) * (aUV.y < 0.0 ? 0.14 : 0.06) * env;' +
-              '  p2.y += archPull;' +
-              '  p2.x *= 1.0 + 0.06 * env * (1.0 - 0.5 * aUV.y);' +
+              '  float mEase = m * m * (3.0 - 2.0 * m);' +
+              '  float mBot = smoothstep(0.0, 0.52, m);' +
+              '  float mTop = smoothstep(0.0, 0.72, m);' +
+              '  float bottomW = clamp(-aUV.y, 0.0, 1.0) * (1.0 - abs(aUV.x) * 0.75);' +
+              '  float topW = clamp(aUV.y, 0.0, 1.0) * (1.0 - abs(aUV.x) * 0.75);' +
+              '  float mLocal = mix(mEase, mBot, bottomW);' +
+              '  mLocal = mix(mLocal, mTop, topW);' +
+              '  vec2 p2 = mix(aStarPos, aArchPos, mLocal);' +
               '  float r2 = dot(p2, p2);' +
               '  float gExp = exp(-r2 * 2.2);' +
-              '  float dome = gExp * 0.62 + (1.0 - abs(aUV.x)) * 0.22 * (0.5 + 0.5 * aUV.y);' +
-              '  float z = (dome - 0.16) * env;' +
-              '  float roll = -0.12 * env;' +
-              '  float pitch = 0.44 * env;' +
-              '  float yaw = 0.18 * env;' +
+              '  float z = (gExp * 0.48 - 0.10) * env;' +
+              '  float roll = -0.06 * env;' +
+              '  float pitch = 0.30 * env;' +
+              '  float yaw = 0.14 * env;' +
               '  vec3 pos3d = rot3(vec3(p2, z), roll, pitch, yaw);' +
-              '  float dzdx = -4.4 * p2.x * gExp * 0.62 * env;' +
-              '  float dzdy = -4.4 * p2.y * gExp * 0.62 * env;' +
+              '  float dzdx = -4.4 * p2.x * gExp * 0.48 * env;' +
+              '  float dzdy = -4.4 * p2.y * gExp * 0.48 * env;' +
               '  vec3 nLocal = normalize(vec3(-dzdx, -dzdy, 1.0));' +
               '  vec3 nRot = rot3(nLocal, roll, pitch, yaw);' +
               '  if (nRot.z < 0.0) nRot = -nRot;' +
@@ -2161,11 +2164,11 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  float lgT = clamp(dot(svgUv - vec2(0.18, 0.90), lgDir) / dot(lgDir, lgDir), 0.0, 1.0);' +
               '  vec3 cBlueA = vec3(0.231, 0.510, 0.965); vec3 cBlueB = vec3(0.145, 0.388, 0.922);' +
               '  vec3 archCol = lgT < 0.5 ? mix(cBlueA, cBlueB, lgT * 2.0) : mix(cBlueB, cBlueA, (lgT - 0.5) * 2.0);' +
-              '  float aGrn = (1.0 - clamp(length(svgUv - vec2(0.35, 0.42)) / 0.34, 0.0, 1.0)) * 0.92;' +
+              '  float aGrn = (1.0 - clamp(length(svgUv - vec2(0.35, 0.42)) / 0.36, 0.0, 1.0)) * 0.94;' +
               '  archCol = mix(archCol, gGrn, aGrn);' +
-              '  float aYel = 1.0 - clamp(length(svgUv - vec2(0.44, 0.16)) / 0.36, 0.0, 1.0);' +
+              '  float aYel = pow(max(0.0, 1.0 - clamp(length(svgUv - vec2(0.44, 0.16)) / 0.36, 0.0, 1.0)), 1.35);' +
               '  archCol = mix(archCol, gYel, aYel);' +
-              '  float aRed = 1.0 - clamp(length(svgUv - vec2(0.62, 0.16)) / 0.42, 0.0, 1.0);' +
+              '  float aRed = pow(max(0.0, 1.0 - clamp(length(svgUv - vec2(0.62, 0.16)) / 0.42, 0.0, 1.0)), 1.35);' +
               '  archCol = mix(archCol, gRed, aRed);' +
               '  vec3 baseCol = mix(starCol, archCol, uArchMix);' +
               '  vec3 N = normalize(vNormal);' +
@@ -2767,17 +2770,17 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             }
 
             if (t >= 2.80 && !launchStarted && !hideLogo) {
-              const bloomFill = t >= 4.35 ? 1.0 : easeInOutSine((t - 2.80) / 0.52);
-              const fillIn = t >= 4.35 ? 1.0 : easeInOutSine((t - 2.80) / 0.46);
-              const starGlint = t >= 2.88 && t <= 3.35 ? Math.sin(((t - 2.88) / 0.47) * Math.PI) * 0.72 : 0.0;
-              const morph = t >= 4.35 ? 1.0 : (t >= 3.20 ? easeInOutSine((t - 3.20) / 1.15) : 0.0);
-              const archMix = t >= 4.30 ? 1.0 : (t >= 3.25 ? easeInOutSine((t - 3.25) / 1.05) : 0.0);
-              const morphGlint = t >= 3.20 && t <= 4.35 ? Math.sin(morph * Math.PI) * 0.35 : 0.0;
+              const bloomFill = t >= 4.15 ? 1.0 : easeInOutSine((t - 2.80) / 0.52);
+              const fillIn = t >= 4.15 ? 1.0 : easeInOutSine((t - 2.80) / 0.46);
+              const starGlint = t >= 2.88 && t <= 3.30 ? Math.sin(((t - 2.88) / 0.42) * Math.PI) * 0.72 : 0.0;
+              const morph = t >= 4.15 ? 1.0 : (t >= 3.05 ? easeInOutSine((t - 3.05) / 1.10) : 0.0);
+              const archMix = t >= 4.10 ? 1.0 : (t >= 3.10 ? easeInOutSine((t - 3.10) / 1.00) : 0.0);
+              const morphGlint = t >= 3.05 && t <= 4.15 ? Math.sin(morph * Math.PI) * 0.32 : 0.0;
               const glint = Math.max(starGlint, morphGlint);
 
               // Subtle idle breathing: scale 1.0 <-> 1.03 + periodic diagonal sheen sweep
-              const breathScale = t >= 4.35 ? (1.015 + 0.015 * Math.sin((t - 4.35) * 2.4)) : 1.0;
-              const sheenCycle = t >= 4.35 ? (((t - 4.35) % 2.2) / 1.3) : clamp01((t - 3.70) / 0.65);
+              const breathScale = t >= 4.15 ? (1.015 + 0.015 * Math.sin((t - 4.15) * 2.4)) : 1.0;
+              const sheenCycle = t >= 4.15 ? (((t - 4.15) % 2.2) / 1.3) : clamp01((t - 3.50) / 0.65);
               const sheen = sheenCycle <= 1.0 ? lerp(-1.5, 1.6, sheenCycle) : 2.6;
 
               gl.useProgram(morphProg);
