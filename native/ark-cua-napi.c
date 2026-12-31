@@ -142,6 +142,14 @@ static void on_inject_auth(int32_t status) {
     g_auth_callback_fired = 1;
 }
 
+static int64_t now_us(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+        return (int64_t)ts.tv_sec * 1000000LL + (int64_t)(ts.tv_nsec / 1000LL);
+    }
+    return 0;
+}
+
 static void msleep(int ms) {
     if (ms <= 0) return;
     struct timespec ts;
@@ -282,7 +290,7 @@ static int send_mouse(int32_t action, int32_t button, int32_t x, int32_t y, int3
     if (!ev) return -1;
     g_libs.set_mouse_action(ev, action);
     if (g_libs.set_mouse_button) g_libs.set_mouse_button(ev, button);
-    if (g_libs.set_mouse_action_time) g_libs.set_mouse_action_time(ev, -1);
+    if (g_libs.set_mouse_action_time) g_libs.set_mouse_action_time(ev, now_us());
     if (g_libs.set_mouse_display_id) g_libs.set_mouse_display_id(ev, 0);
     if (g_libs.set_mouse_display_x) g_libs.set_mouse_display_x(ev, x);
     if (g_libs.set_mouse_display_y) g_libs.set_mouse_display_y(ev, y);
@@ -306,7 +314,7 @@ static int send_key(int32_t action, int32_t keycode) {
     if (!ev) return -1;
     g_libs.set_key_action(ev, action);
     g_libs.set_key_code(ev, keycode);
-    if (g_libs.set_key_action_time) g_libs.set_key_action_time(ev, -1);
+    if (g_libs.set_key_action_time) g_libs.set_key_action_time(ev, now_us());
     int32_t rc = g_libs.inject_key(ev);
     g_libs.destroy_key(&ev);
     return rc;

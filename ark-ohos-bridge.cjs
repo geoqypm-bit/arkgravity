@@ -219,9 +219,27 @@ function parseNapiJson(raw) {
   }
 }
 
-async function runCuaInProcess(addon, action, params = {}) {
+async function runCuaInProcess(addon, action, params = {}, extraDeps = {}) {
   if (!addon) return { ok: false, missing: true, error: 'ark_cua_napi.node not loaded' };
+  const isInjectAction =
+    action === 'move' || action === 'click' || action === 'drag' ||
+    action === 'scroll' || action === 'key' || action === 'type';
   try {
+    if (isInjectAction) {
+      const curAuth = parseNapiJson(addon.info());
+      if (curAuth.injectionStatus !== 'AUTHORIZED') {
+        const authRes = await runCuaInProcess(addon, 'request-auth', { timeoutMs: 15000 }, extraDeps);
+        if (authRes.status !== 'AUTHORIZED') {
+          return {
+            ok: false,
+            via: 'napi',
+            status: authRes.status || 'UNAUTHORIZED',
+            code: authRes.code ?? 0,
+            error: 'OH_Input_RequestInjection did not reach AUTHORIZED',
+          };
+        }
+      }
+    }
     switch (action) {
       case 'info':
         return parseNapiJson(addon.info());
@@ -296,8 +314,16 @@ async function runCuaInProcess(addon, action, params = {}) {
         );
       case 'key':
         return parseNapiJson(addon.key(String(params.combo || '')));
-      case 'type':
-        return parseNapiJson(addon.type(String(params.text || '')));
+      case 'type': {
+        const text = String(params.text || '');
+        if (/[^\x00-\x7F]/.test(text) && typeof extraDeps.clipboard?.writeText === 'function') {
+          extraDeps.clipboard.writeText(text);
+          const pasteRes = parseNapiJson(addon.key('ctrl+v'));
+          if (pasteRes.ok === false) return pasteRes;
+          return { ok: true, via: 'napi-clipboard', action: 'type', typed: text.length, skipped: 0 };
+        }
+        return parseNapiJson(addon.type(text));
+      }
       default:
         return { ok: false, error: `Unknown CUA action: ${String(action)}` };
     }
@@ -579,7 +605,7 @@ function install(deps = {}, options = {}) {
             sendJson(503, { ok: false, missing: true, error: 'ark_cua_napi.node unavailable in EntryAbility' });
             return;
           }
-          const result = await runCuaInProcess(addon, reqBody.action, reqBody);
+          const result = await runCuaInProcess(addon, reqBody.action, reqBody, { clipboard });
           sendJson(result.ok === false ? 500 : 200, result);
           return;
         }

@@ -158,6 +158,14 @@ static void print_error(const char *msg, int code) {
     puts("}");
 }
 
+static int64_t now_us(void) {
+    struct timespec ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &ts) == 0) {
+        return (int64_t)ts.tv_sec * 1000000LL + (int64_t)(ts.tv_nsec / 1000LL);
+    }
+    return 0;
+}
+
 static void msleep(int ms) {
     if (ms <= 0) return;
     struct timespec ts;
@@ -301,7 +309,7 @@ static int send_mouse(ArkLibs *L, int32_t action, int32_t button, int32_t x, int
     if (!ev) return -1;
     L->set_mouse_action(ev, action);
     if (L->set_mouse_button) L->set_mouse_button(ev, button);
-    if (L->set_mouse_action_time) L->set_mouse_action_time(ev, -1);
+    if (L->set_mouse_action_time) L->set_mouse_action_time(ev, now_us());
     if (L->set_mouse_display_id) L->set_mouse_display_id(ev, 0);
     if (L->set_mouse_display_x) L->set_mouse_display_x(ev, x);
     if (L->set_mouse_display_y) L->set_mouse_display_y(ev, y);
@@ -324,7 +332,7 @@ static int send_key(ArkLibs *L, int32_t action, int32_t keycode) {
     if (!ev) return -1;
     L->set_key_action(ev, action);
     L->set_key_code(ev, keycode);
-    if (L->set_key_action_time) L->set_key_action_time(ev, -1);
+    if (L->set_key_action_time) L->set_key_action_time(ev, now_us());
     int32_t rc = L->inject_key(ev);
     L->destroy_key(&ev);
     return rc;
