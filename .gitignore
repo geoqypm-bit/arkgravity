@@ -1,5 +1,6 @@
 *.hap
 *.hap.tmp
+builds/
 *.tar.gz
 *.tgz
 *.deb

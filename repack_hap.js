@@ -7,8 +7,8 @@ const zlib = require('zlib');
 const { execFileSync } = require('child_process');
 
 const WORK_DIR = __dirname;
-const INPUT_HAP = path.join(WORK_DIR, 'Antigravity_0.1.16.hap');
-const OUTPUT_HAP = path.join(WORK_DIR, 'Antigravity_0.1.16_full_patched.hap');
+const INPUT_HAP = path.join(WORK_DIR, 'builds', 'Antigravity_0.1.16.hap');
+const OUTPUT_HAP = path.join(WORK_DIR, 'builds', 'Antigravity_2.43.1_ohos_orbit.hap');
 const PATCH_SCRIPT = path.join(WORK_DIR, 'patch_full.py');
 const HUB_ENTRY = 'resources/resfile/resources/app/hub.zip';
 const UTILS_ENTRY = 'resources/resfile/resources/app/dist/utils.js';
