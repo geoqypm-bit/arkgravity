@@ -1,5 +1,6 @@
 'use strict';
 
+const { execFile } = require('node:child_process');
 const fs = require('node:fs');
 const http = require('node:http');
 const os = require('node:os');
@@ -10,6 +11,9 @@ const HAITAI_CDP_URL = 'http://127.0.0.1:9222';
 const HAITAI_CDP_VERSION_URL = `${HAITAI_CDP_URL}/json/version`;
 const BUNDLED_BIN_DIR = '/data/storage/el1/bundle/libs/arm64';
 const BUNDLED_NODE = `${BUNDLED_BIN_DIR}/node.bin`;
+const BUNDLED_CUA_BIN = `${BUNDLED_BIN_DIR}/ark-cua.bin`;
+const BUNDLED_CUA_MCP =
+  '/data/storage/el1/bundle/electron/resources/resfile/resources/app/dist/ark-cua-mcp.cjs';
 const BUNDLED_CHROME_DEVTOOLS_MCP =
   '/data/storage/el1/bundle/electron/resources/resfile/resources/app/node_modules/chrome-devtools-mcp/build/src/bin/chrome-devtools-mcp.js';
 
@@ -29,6 +33,8 @@ const BUNDLED_TOOLS = Object.freeze([
   ['curl', `${BUNDLED_BIN_DIR}/curl.bin`],
   ['bash', `${BUNDLED_BIN_DIR}/bash.bin`],
   ['chrome-devtools-mcp', BUNDLED_CHROME_DEVTOOLS_MCP],
+  ['ark-cua', BUNDLED_CUA_BIN],
+  ['ark-cua-mcp', BUNDLED_CUA_MCP],
 ]);
 
 const ALLOWED_LOCAL_PERMISSIONS = new Set([
@@ -159,6 +165,31 @@ function writeMcpConfigAtomic(configPath, doc) {
   fs.renameSync(tmpPath, configPath);
 }
 
+function runCuaJson(cuaBin, args, timeoutMs = 1500) {
+  return new Promise((resolve) => {
+    if (!fs.existsSync(cuaBin)) {
+      resolve({ ok: false, missing: true, error: 'ark-cua.bin not found' });
+      return;
+    }
+    execFile(cuaBin, args, { timeout: timeoutMs, maxBuffer: 2 * 1024 * 1024 }, (err, stdout, stderr) => {
+      const text = String(stdout || '').trim();
+      const last = text ? text.split('\n').pop() : '';
+      if (last) {
+        try {
+          const parsed = JSON.parse(last);
+          if (parsed && typeof parsed === 'object') {
+            resolve(parsed);
+            return;
+          }
+        } catch {
+          // Fall through to error return
+        }
+      }
+      resolve({ ok: false, error: String(stderr || err?.message || 'ark-cua failed').trim() });
+    });
+  });
+}
+
 function getConfiguredPresets(configPath) {
   const doc = readMcpConfig(configPath);
   const servers = doc && typeof doc.mcpServers === 'object' && !Array.isArray(doc.mcpServers)
@@ -167,11 +198,12 @@ function getConfiguredPresets(configPath) {
   return {
     devbox: Boolean(servers.devbox),
     haitaiCdp: Boolean(servers['haitai-browser']),
+    arkCua: Boolean(servers['ark-cua']),
   };
 }
 
 function toggleMcpPreset(preset, enabled, homeDir) {
-  if (preset !== 'devbox' && preset !== 'haitai-cdp') {
+  if (preset !== 'devbox' && preset !== 'haitai-cdp' && preset !== 'ark-cua') {
     throw new Error(`Unknown MCP preset: ${String(preset)}`);
   }
   const configPath = getMcpConfigPath(homeDir);
@@ -197,6 +229,15 @@ function toggleMcpPreset(preset, enabled, homeDir) {
       };
     } else {
       delete doc.mcpServers['haitai-browser'];
+    }
+  } else if (preset === 'ark-cua') {
+    if (enabled) {
+      doc.mcpServers['ark-cua'] = {
+        command: BUNDLED_NODE,
+        args: ['--jitless', BUNDLED_CUA_MCP],
+      };
+    } else {
+      delete doc.mcpServers['ark-cua'];
     }
   }
   writeMcpConfigAtomic(configPath, doc);
@@ -293,6 +334,7 @@ function install(deps = {}, options = {}) {
     desktopCapturer,
     powerSaveBlocker,
     systemPreferences,
+    nativeImage,
     BrowserWindow,
   } = deps;
   const authorizeEvent = options.authorizeEvent || defaultAuthorizeEvent;
@@ -300,6 +342,8 @@ function install(deps = {}, options = {}) {
   const dirs = options.dirs || USER_DIRS;
   const devboxUrl = options.devboxUrl || DEVBOX_MCP_URL;
   const haitaiVersionUrl = options.haitaiVersionUrl || HAITAI_CDP_VERSION_URL;
+  const cuaBinPath = options.cuaBinPath || BUNDLED_CUA_BIN;
+  const cuaMcpPath = options.cuaMcpPath || BUNDLED_CUA_MCP;
   const toolsList = options.toolsList || BUNDLED_TOOLS;
   const reauthorizeFn =
     options.reauthorizeFn ||
@@ -386,6 +430,9 @@ function install(deps = {}, options = {}) {
     }
 
     const configured = getConfiguredPresets(configPath);
+    const cuaBinExists = fs.existsSync(cuaBinPath);
+    const cuaMcpExists = fs.existsSync(cuaMcpPath);
+    const cuaInfo = cuaBinExists ? await runCuaJson(cuaBinPath, ['info'], 1500) : null;
     const tools = toolsList.map(([name, binPath]) => ({
       name,
       path: binPath,
@@ -408,6 +455,19 @@ function install(deps = {}, options = {}) {
       keepAwake: {
         active: keepAwake,
         blockerId: keepAwakeBlockerId,
+      },
+      cua: {
+        available: cuaBinExists && cuaMcpExists,
+        binaryPresent: cuaBinExists,
+        mcpPresent: cuaMcpExists,
+        configured: configured.arkCua,
+        injectionStatus: cuaInfo?.injectionStatus || (cuaBinExists ? 'UNKNOWN' : 'UNCOMPILED'),
+        logicalWidth: cuaInfo?.logicalWidth || 0,
+        logicalHeight: cuaInfo?.logicalHeight || 0,
+        physicalWidth: cuaInfo?.physicalWidth || 0,
+        physicalHeight: cuaInfo?.physicalHeight || 0,
+        virtualPixelRatio: cuaInfo?.virtualPixelRatio || 0,
+        error: cuaInfo && cuaInfo.ok === false ? cuaInfo.error : null,
       },
       services: {
         devbox: {
@@ -491,9 +551,59 @@ function install(deps = {}, options = {}) {
     return { ok: true, keepAwake: false, blockerId: null };
   });
 
+  handle('ark:request-cua-auth', async () => {
+    if (!fs.existsSync(cuaBinPath)) {
+      return {
+        ok: false,
+        status: 'UNCOMPILED',
+        error: '未检测到 ark-cua.bin 原生执行器，请先在 HiShell 运行 bash build_cua.sh 编译并重新打包。',
+      };
+    }
+    return await runCuaJson(cuaBinPath, ['request-auth', '15000'], 20000);
+  });
+
   handle('ark:capture-screen', async (_event, opts) => {
+    const capturesDir = getCapturesDir(homeDir);
+    const ts = new Date().toISOString().replace(/[:.]/g, '-');
+    const filePath = path.join(capturesDir, `screen-${ts}.png`);
+    const tryNativeFallback = async (reason) => {
+      if (!fs.existsSync(cuaBinPath)) {
+        return { ok: false, error: reason };
+      }
+      fs.mkdirSync(capturesDir, { recursive: true, mode: 0o700 });
+      const res = await runCuaJson(cuaBinPath, ['screenshot', filePath, 'png', '90'], 15000);
+      if (res && res.ok !== false && fs.existsSync(filePath)) {
+        let copiedToClipboard = false;
+        if (
+          opts?.copy !== false &&
+          typeof nativeImage?.createFromPath === 'function' &&
+          typeof clipboard?.writeImage === 'function'
+        ) {
+          try {
+            const img = nativeImage.createFromPath(filePath);
+            if (img && !img.isEmpty?.()) {
+              clipboard.writeImage(img);
+              copiedToClipboard = true;
+            }
+          } catch {
+            copiedToClipboard = false;
+          }
+        }
+        return {
+          ok: true,
+          path: filePath,
+          width: res.physicalWidth || 0,
+          height: res.physicalHeight || 0,
+          bytes: res.bytes || 0,
+          copiedToClipboard,
+          via: 'ark-cua',
+        };
+      }
+      return { ok: false, error: res?.error || reason };
+    };
+
     if (typeof desktopCapturer?.getSources !== 'function') {
-      return { ok: false, error: '当前环境不支持 desktopCapturer 截屏接口' };
+      return await tryNativeFallback('当前环境不支持 desktopCapturer 截屏接口');
     }
     try {
       const sources = await desktopCapturer.getSources({
@@ -501,17 +611,14 @@ function install(deps = {}, options = {}) {
         thumbnailSize: { width: 1920, height: 1080 },
       });
       if (!Array.isArray(sources) || sources.length === 0 || !sources[0]?.thumbnail) {
-        return { ok: false, error: '未获取到屏幕画面，请先在系统设置中开启「截屏」权限' };
+        return await tryNativeFallback('未获取到屏幕画面，请先在系统设置中开启「截屏」权限');
       }
       const thumb = sources[0].thumbnail;
       const png = thumb.toPNG();
       if (!png || !png.length) {
-        return { ok: false, error: '截屏图像为空，请确认「截屏」权限已授予' };
+        return await tryNativeFallback('截屏图像为空，请确认「截屏」权限已授予');
       }
-      const capturesDir = getCapturesDir(homeDir);
       fs.mkdirSync(capturesDir, { recursive: true, mode: 0o700 });
-      const ts = new Date().toISOString().replace(/[:.]/g, '-');
-      const filePath = path.join(capturesDir, `screen-${ts}.png`);
       fs.writeFileSync(filePath, png, { mode: 0o600 });
 
       let copiedToClipboard = false;
@@ -532,9 +639,10 @@ function install(deps = {}, options = {}) {
         height: size.height || 0,
         bytes: png.length,
         copiedToClipboard,
+        via: 'desktopCapturer',
       };
     } catch (err) {
-      return { ok: false, error: err?.message || String(err) };
+      return await tryNativeFallback(err?.message || String(err));
     }
   });
 
@@ -597,5 +705,7 @@ module.exports = {
   getConfiguredPresets,
   DEVBOX_MCP_URL,
   HAITAI_CDP_URL,
+  BUNDLED_CUA_BIN,
+  BUNDLED_CUA_MCP,
   BUNDLED_CHROME_DEVTOOLS_MCP,
 };

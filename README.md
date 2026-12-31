@@ -1,9 +1,10 @@
 # ArkGravity
 
-面向 HarmonyOS PC（2in1 / API 26）的桌面增强发行版与上游同步工具链，版本直接对齐 Google Antigravity 桌面稳定版（当前：`2.43.1` / `versionCode: 2043005`）。
+面向 HarmonyOS PC（2in1 / API 26）的桌面增强发行版与上游同步工具链，版本直接对齐 Google Antigravity 桌面稳定版（当前：`2.43.1` / `versionCode: 2043006`）。
 
 ## 核心特性
 
+- **鸿蒙 PC 本机电脑控制（CUA）完整栈**：内置零依赖 `ark-cua-mcp.cjs`（9 个 `computer_*` 工具，支持 `logical` / `physical` / `normalized_1000` 坐标与内联截屏图像返回）及零头文件 `native/ark-cua.c`（动态加载 `libohinput.so`、`libnative_display_manager.so`、`libimage_packer.so`、`libpixelmap.so`）。在 HiShell 运行 `bash build_cua.sh` 编译出 `native/ark-cua.bin` 后重打包即可自动打入并注册 `executableBinaryPaths`。
 - **鸿蒙 PC 本机能力桥与可视化中心（不再是空壳）**：
   - 内置 `dist/ark-ohos-bridge.cjs` 并通过 `window.arkHarmony` 严格限权暴露给本地 Hub 主帧；接通 `setPermissionRequestHandler` 与 `setDisplayMediaRequestHandler`（保留 File System Access 默认检查）。
   - 点击左下角 **「鸿蒙能力」** 即可实时探测全盘/桌面/文档/下载目录、麦克风/摄像头/屏幕捕获与剪贴板状态，一键打开系统权限设置、重新授权项目文件夹、主屏截屏并复制剪贴板、开启长任务防休眠，以及一键接入 **DevBox MCP（`127.0.0.1:18765`）** 和 **海泰浏览器 CDP（`127.0.0.1:9222`，复用包内 `chrome-devtools-mcp` + `node.bin --jitless`）**。

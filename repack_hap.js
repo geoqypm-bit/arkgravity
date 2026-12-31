@@ -25,6 +25,10 @@ const PRELOAD_ENTRY = 'resources/resfile/resources/app/dist/preload.js';
 const IPC_HANDLERS_ENTRY = 'resources/resfile/resources/app/dist/ipcHandlers.js';
 const ARK_BRIDGE_ENTRY = 'resources/resfile/resources/app/dist/ark-ohos-bridge.cjs';
 const ARK_BRIDGE_SRC = path.join(WORK_DIR, 'ark-ohos-bridge.cjs');
+const ARK_CUA_MCP_ENTRY = 'resources/resfile/resources/app/dist/ark-cua-mcp.cjs';
+const ARK_CUA_MCP_SRC = path.join(WORK_DIR, 'ark-cua-mcp.cjs');
+const ARK_CUA_BIN_ENTRY = 'libs/arm64-v8a/ark-cua.bin';
+const DEFAULT_CUA_BIN_SRC = path.join(WORK_DIR, 'native', 'ark-cua.bin');
 const PC_MAIN_ENTRY = 'resources/resfile/resources/app/dist/pc-main.cjs';
 const PC_PROJECTS_ENTRY = 'resources/resfile/resources/app/dist/pc-projects.cjs';
 const ABC_ENTRY = 'ets/modules.abc';
@@ -181,9 +185,34 @@ function patchModulesAbc(abcBuf, oldBundle, newBundle) {
   if (count <= 0) {
     throw new Error(`No occurrences of ${oldBundle} found in ets/modules.abc`);
   }
+  // Equal-length UI brand relabels inside ets/modules.abc (hoverTips + folder prompt)
+  const uiRules = [
+    [
+      Buffer.concat([Buffer.from([0x17]), Buffer.from('Antigravity'), Buffer.from([0x00])]),
+      Buffer.concat([Buffer.from([0x17]), Buffer.from('ArkGravity '), Buffer.from([0x00])]),
+      'hoverTips Antigravity',
+    ],
+    [
+      Buffer.from('请在 Antigravity 的', 'utf8'),
+      Buffer.from('请在 ArkGravity  的', 'utf8'),
+      'folder prompt Antigravity',
+    ],
+  ];
+  let uiBrandCount = 0;
+  for (const [needle, repl, label] of uiRules) {
+    if (needle.length !== repl.length) {
+      throw new Error(`ABC UI rule length mismatch for ${label}`);
+    }
+    const pos = out.indexOf(needle);
+    if (pos < 0 || out.indexOf(needle, pos + 1) >= 0) {
+      throw new Error(`ABC UI rule not unique for ${label} (first=${pos})`);
+    }
+    repl.copy(out, pos);
+    uiBrandCount += 1;
+  }
   const checksum = adler32(out, 12);
   out.writeUInt32LE(checksum, 8);
-  return { buf: out, count, checksum };
+  return { buf: out, count, uiBrandCount, checksum };
 }
 
 function patchResourcesIndex(buf, overrides = {}) {
@@ -665,10 +694,11 @@ function main() {
   let fullPerms = true;
   let extractArgs = null;
   let versionName = '2.43.1';
-  let versionCode = 2043005;
+  let versionCode = 2043006;
   let bundleName = DEFAULT_BUNDLE_NAME;
   let replaceLsPath = null;
   let replaceHubPath = null;
+  let cuaBinPath = DEFAULT_CUA_BIN_SRC;
 
   for (let i = 0; i < args.length; i += 1) {
     const arg = args[i];
@@ -694,6 +724,8 @@ function main() {
       replaceLsPath = path.resolve(args[++i]);
     } else if (arg === '--replace-hub' && args[i + 1]) {
       replaceHubPath = path.resolve(args[++i]);
+    } else if (arg === '--cua-bin' && args[i + 1]) {
+      cuaBinPath = path.resolve(args[++i]);
     } else if (arg === '--extra-perms') {
       fullPerms = true;
     } else if (arg === '--minimal-perms') {
@@ -866,6 +898,16 @@ function main() {
       }
       console.log(`Full PC permissions enabled: added ${addedCount}, total ${moduleDoc.module.requestPermissions.length}`);
     }
+    const hasCuaBin = fs.existsSync(cuaBinPath);
+    if (hasCuaBin) {
+      if (!Array.isArray(moduleDoc.module.executableBinaryPaths)) {
+        moduleDoc.module.executableBinaryPaths = [];
+      }
+      if (!moduleDoc.module.executableBinaryPaths.some((item) => item && item.path === ARK_CUA_BIN_ENTRY)) {
+        moduleDoc.module.executableBinaryPaths.push({ path: ARK_CUA_BIN_ENTRY });
+        console.log(`Registered executableBinaryPaths: ${ARK_CUA_BIN_ENTRY}`);
+      }
+    }
     const patchedModuleJsonBuf = Buffer.from(JSON.stringify(moduleDoc), 'utf8');
     const patchedModuleJsonCrc = crc32(patchedModuleJsonBuf);
     console.log(`Will patch ${MODULE_JSON_ENTRY} (${origModuleJsonBuf.length} -> ${patchedModuleJsonBuf.length} bytes, version=${versionName}/${versionCode}, isMaximize=true, fullPerms=${fullPerms})`);
@@ -906,6 +948,7 @@ function main() {
         "        desktopCapturer: electron_1.desktopCapturer,\n" +
         "        powerSaveBlocker: electron_1.powerSaveBlocker,\n" +
         "        systemPreferences: electron_1.systemPreferences,\n" +
+        "        nativeImage: electron_1.nativeImage,\n" +
         "        BrowserWindow: electron_1.BrowserWindow,\n" +
         "    });",
         1,
@@ -926,6 +969,7 @@ function main() {
         "        captureScreen: (opts) => electron_1.ipcRenderer.invoke('ark:capture-screen', opts),\n" +
         "        toggleMcpPreset: (preset, enabled) => electron_1.ipcRenderer.invoke('ark:toggle-mcp-preset', preset, enabled),\n" +
         "        openLocalPath: (target) => electron_1.ipcRenderer.invoke('ark:open-local-path', target),\n" +
+        "        requestCuaAuth: () => electron_1.ipcRenderer.invoke('ark:request-cua-auth'),\n" +
         "        relaunchApp: () => electron_1.ipcRenderer.invoke('ark:relaunch-app'),\n" +
         "    });",
         1,
@@ -948,6 +992,22 @@ function main() {
     const arkBridgeBuf = fs.readFileSync(ARK_BRIDGE_SRC);
     const patchedArkBridge = { buf: arkBridgeBuf, crc: crc32(arkBridgeBuf) };
     console.log(`Will bundle ${ARK_BRIDGE_ENTRY} (${arkBridgeBuf.length} bytes)`);
+
+    if (!fs.existsSync(ARK_CUA_MCP_SRC)) {
+      throw new Error(`Missing HarmonyOS CUA MCP file: ${ARK_CUA_MCP_SRC}`);
+    }
+    const arkCuaMcpBuf = fs.readFileSync(ARK_CUA_MCP_SRC);
+    const patchedArkCuaMcp = { buf: arkCuaMcpBuf, crc: crc32(arkCuaMcpBuf) };
+    console.log(`Will bundle ${ARK_CUA_MCP_ENTRY} (${arkCuaMcpBuf.length} bytes)`);
+
+    let patchedArkCuaBin = null;
+    if (hasCuaBin) {
+      const cuaBuf = fs.readFileSync(cuaBinPath);
+      patchedArkCuaBin = { buf: cuaBuf, crc: crc32(cuaBuf), externalAttr: 0x81ed0000 };
+      console.log(`Will bundle executable ${ARK_CUA_BIN_ENTRY} (${cuaBuf.length} bytes)`);
+    } else {
+      console.log(`Note: ${cuaBinPath} not found; packaging ark-cua-mcp.cjs without compiled native executor.`);
+    }
 
     const patchedPcMain = patchExactText(readEntryBuf(PC_MAIN_ENTRY), PC_MAIN_ENTRY, [
       ["'关于 Antigravity'", "'关于 ArkGravity'", 1],
@@ -985,7 +1045,7 @@ function main() {
       fs.readSync(inFd, origAbcBuf, 0, abcEntry.compSize, abcEntry.dataOffset);
       const res = patchModulesAbc(origAbcBuf, ORIG_BUNDLE_NAME, bundleName);
       patchedAbc = { buf: res.buf, crc: crc32(res.buf) };
-      console.log(`Will patch ${ABC_ENTRY} (${res.count} refs: ${ORIG_BUNDLE_NAME} -> ${bundleName}, adler32=0x${res.checksum.toString(16)})`);
+      console.log(`Will patch ${ABC_ENTRY} (${res.count} bundle refs + ${res.uiBrandCount} UI brand refs, adler32=0x${res.checksum.toString(16)})`);
     }
 
     const { buf: newHubBuf, entryCount: newHubEntries } = buildPatchedHubZip(
@@ -1012,6 +1072,8 @@ function main() {
     replacements.set(PRELOAD_ENTRY, { buf: patchedPreload.buf, crc: patchedPreload.crc });
     replacements.set(IPC_HANDLERS_ENTRY, { buf: patchedIpcHandlers.buf, crc: patchedIpcHandlers.crc });
     replacements.set(ARK_BRIDGE_ENTRY, patchedArkBridge);
+    replacements.set(ARK_CUA_MCP_ENTRY, patchedArkCuaMcp);
+    if (patchedArkCuaBin) replacements.set(ARK_CUA_BIN_ENTRY, patchedArkCuaBin);
     replacements.set(PC_MAIN_ENTRY, { buf: patchedPcMain.buf, crc: patchedPcMain.crc });
     replacements.set(PC_PROJECTS_ENTRY, { buf: patchedPcProjects.buf, crc: patchedPcProjects.crc });
     if (patchedPackInfo) replacements.set(PACK_INFO_ENTRY, patchedPackInfo);
@@ -1125,7 +1187,7 @@ function main() {
         compSize: item.buf.length,
         uncompSize: item.buf.length,
         internalAttr: 0,
-        externalAttr: 0x81a40000,
+        externalAttr: item.externalAttr !== undefined ? item.externalAttr : 0x81a40000,
         lfhOffset,
         nameBuf,
         commentBuf: Buffer.alloc(0),

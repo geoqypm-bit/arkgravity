@@ -1003,6 +1003,19 @@ def build_harmony_hub_js() -> str:
 
     const services = [
       {
+        preset: 'ark-cua',
+        title: '本机电脑控制 (CUA)',
+        info: {
+          online: Boolean(state.cua?.available),
+          configured: Boolean(state.cua?.configured),
+        },
+        desc: state.cua?.available
+          ? `原生执行器已就绪 · 授权: ${state.cua.injectionStatus || 'UNKNOWN'}` +
+            (state.cua.logicalWidth ? ` · 逻辑 ${state.cua.logicalWidth}×${state.cua.logicalHeight} / 物理 ${state.cua.physicalWidth}×${state.cua.physicalHeight}` : '')
+          : '未打包 ark-cua.bin（请在 HiShell 执行 bash build_cua.sh 编译后重打包）',
+        isCua: true,
+      },
+      {
         preset: 'devbox',
         title: 'DevBox MCP 工具链',
         info: state.services?.devbox,
@@ -1025,14 +1038,30 @@ def build_harmony_hub_js() -> str:
       titleRow.style.alignItems = 'center';
       titleRow.style.gap = '8px';
       titleRow.appendChild(el('span', 'ark-hub-card-label', svc.title));
-      titleRow.appendChild(makeBadge(svc.info?.online ? 'ok' : 'off', svc.info?.online ? '在线' : '未检测到'));
+      titleRow.appendChild(makeBadge(svc.info?.online ? 'ok' : 'off', svc.info?.online ? (svc.isCua ? '已就绪' : '在线') : (svc.isCua ? '未编译' : '未检测到')));
       titleRow.appendChild(makeBadge(svc.info?.configured ? 'ok' : 'off', svc.info?.configured ? '已接入配置' : '未配置'));
       meta.appendChild(titleRow);
       meta.appendChild(el('div', 'ark-hub-service-desc', svc.desc));
       row.appendChild(meta);
 
+      const actionWrap = el('div', '');
+      actionWrap.style.display = 'flex';
+      actionWrap.style.gap = '6px';
+      actionWrap.style.flexWrap = 'wrap';
+      if (svc.isCua && typeof api.requestCuaAuth === 'function') {
+        actionWrap.appendChild(makeButton('申请辅助操作授权', '', async () => {
+          setStatus('正在申请鸿蒙输入注入授权（请留意系统弹窗）…', '');
+          try {
+            const res = await api.requestCuaAuth();
+            setStatus(res?.ok ? `辅助操作已授权 (${res.status})。` : `授权未完成: ${res?.error || res?.status || '未知'}`, res?.ok ? 'ok' : 'error');
+            await refresh(true);
+          } catch (e) {
+            setStatus(`授权请求失败: ${e?.message || e}`, 'error');
+          }
+        }));
+      }
       const configured = Boolean(svc.info?.configured);
-      row.appendChild(makeButton(configured ? '移除配置' : '一键接入', configured ? 'danger' : 'primary', async () => {
+      actionWrap.appendChild(makeButton(configured ? '移除配置' : (svc.isCua ? '一键开启' : '一键接入'), configured ? 'danger' : 'primary', async () => {
         try {
           const res = await api.toggleMcpPreset(svc.preset, !configured);
           if (res?.ok) {
@@ -1045,6 +1074,7 @@ def build_harmony_hub_js() -> str:
           setStatus(`更新配置失败: ${e?.message || e}`, 'error');
         }
       }));
+      row.appendChild(actionWrap);
       secMcp.appendChild(row);
     }
     bodyEl.appendChild(secMcp);
@@ -3433,14 +3463,25 @@ def patch_electron_utils_js(code: str) -> str:
         "    }"
     )
     show_replacement = (
+        "    const forceArkTitle = () => {\n"
+        "        if (!win.isDestroyed?.()) {\n"
+        "            try { win.setTitle?.(''); } catch {}\n"
+        "            win.setTitle?.('ArkGravity');\n"
+        "        }\n"
+        "    };\n"
         "    win.setAutoHideMenuBar?.(false);\n"
         "    win.setMenuBarVisibility?.(false);\n"
         "    win.once?.('show', () => {\n"
         "        if (!win.isDestroyed?.()) {\n"
         "            win.setAutoHideMenuBar?.(false);\n"
         "            win.setMenuBarVisibility?.(false);\n"
+        "            forceArkTitle();\n"
         "        }\n"
         "    });\n"
+        "    win.once?.('ready-to-show', forceArkTitle);\n"
+        "    hubContents.once?.('did-finish-load', forceArkTitle);\n"
+        "    const __agTitleTimer = setTimeout(forceArkTitle, 350);\n"
+        "    win.once?.('closed', () => clearTimeout(__agTitleTimer));\n"
         "    if (initialWindowState.isFullScreen) {\n"
         "        if (!win.isFullScreen?.()) {\n"
         "            win.setFullScreen?.(true);\n"
