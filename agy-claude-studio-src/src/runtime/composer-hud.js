@@ -1207,8 +1207,8 @@
     const wantUsed = effMode === 'context-used' || effMode === 'quota-used';
     const pct = wantUsed ? usedPct : remainingPct;
     const pctRound = Math.round(pct);
-    const level = remainingPct <= 10 ? 'danger' : remainingPct <= 30 ? 'warn' : 'ok';
-    const color = level === 'danger' ? '#dc3c3d' : level === 'warn' ? '#fbb315' : '#257de0';
+    const level = remainingPct <= 10 ? 'danger' : remainingPct <= 20 ? 'warn' : 'ok';
+    const color = level === 'danger' ? '#ef4444' : level === 'warn' ? '#f59e0b' : '#3b82f6';
     return {
       ring: {
         mode: 'context',

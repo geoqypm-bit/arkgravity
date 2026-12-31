@@ -905,7 +905,7 @@ function install(deps = {}, options = {}) {
       await dialog.showMessageBox({
         type: 'info',
         title: 'ArkGravity',
-        message: '请在系统设置的应用管理中打开 ArkGravity，按需开启全盘文件、剪贴板、截屏、辅助操作、麦克风与相机权限。',
+        message: '请在「系统设置 → 应用和元服务 → ArkGravity → 文件和文件夹」中开启「允许访问全盘文件」（manual_settings ACL 权限，需用户手动开关），并按需开启剪贴板、截屏、辅助操作、麦克风与相机权限。',
         buttons: ['知道了'],
       });
     }

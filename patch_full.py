@@ -525,30 +525,255 @@ const __agMountAmbientStage = () => {{
   const stage = document.createElement('div');
   stage.id = 'ag-ambient-stage';
   stage.setAttribute('aria-hidden', 'true');
-  stage.innerHTML = '<div class="ag-amb-dots"></div><div class="ag-amb-orb ag-amb-orb-a"></div><div class="ag-amb-orb ag-amb-orb-b"></div><div class="ag-amb-mouse"></div>';
-  document.body.appendChild(stage);
-  const glow = stage.querySelector('.ag-amb-mouse');
-  if (glow) {{
-    let mx = -999, my = -999, rafPending = false, visible = false;
-    window.addEventListener('pointermove', (ev) => {{
-      mx = ev.clientX;
-      my = ev.clientY;
-      if (!visible) {{
-        visible = true;
-        glow.style.opacity = '1';
+  const canvas = document.createElement('canvas');
+  canvas.id = 'ag-particle-canvas';
+  stage.appendChild(canvas);
+  if (document.body.firstChild) {{
+    document.body.insertBefore(stage, document.body.firstChild);
+  }} else {{
+    document.body.appendChild(stage);
+  }}
+
+  const ctx = canvas.getContext('2d', {{ alpha: true, desynchronized: true }});
+  if (!ctx) return;
+
+  const COLORS = [
+    [66, 133, 244],   // #4285F4 Google Blue
+    [96, 165, 250],   // #60A5FA Sky Blue
+    [129, 140, 248],  // #818CF8 Indigo
+    [34, 211, 238],   // #22D3EE Cyan
+    [167, 139, 250],  // #A78BFA Violet
+  ];
+  const AMBIENT_COUNT = 72;
+  const TRAIL_POOL_SIZE = 28;
+  const CONNECT_DIST = 145;
+  const CONNECT_DIST_SQ = CONNECT_DIST * CONNECT_DIST;
+  const ATTRACT_RADIUS = 170;
+  const ATTRACT_RADIUS_SQ = ATTRACT_RADIUS * ATTRACT_RADIUS;
+
+  let width = 1;
+  let height = 1;
+  let dpr = 1;
+  let rafId = 0;
+  let paused = false;
+  let lastTs = 0;
+  let resizeTimer = 0;
+  let mouseX = -9999;
+  let mouseY = -9999;
+  let mouseActive = false;
+  let lastSpawnX = -9999;
+  let lastSpawnY = -9999;
+  let trailCursor = 0;
+
+  const ambient = [];
+  for (let i = 0; i < AMBIENT_COUNT; i += 1) {{
+    const c = COLORS[i % COLORS.length];
+    ambient.push({{
+      x: Math.random(),
+      y: Math.random(),
+      vx: (Math.random() - 0.5) * 0.018,
+      vy: (Math.random() - 0.5) * 0.018,
+      r: 1.0 + Math.random() * 1.45,
+      baseAlpha: 0.22 + Math.random() * 0.30,
+      phase: Math.random() * Math.PI * 2,
+      phaseSpeed: 0.8 + Math.random() * 1.3,
+      rgb: c[0] + ',' + c[1] + ',' + c[2],
+    }});
+  }}
+
+  const trails = [];
+  for (let i = 0; i < TRAIL_POOL_SIZE; i += 1) {{
+    const c = COLORS[i % COLORS.length];
+    trails.push({{
+      x: 0,
+      y: 0,
+      vx: 0,
+      vy: 0,
+      r: 1.2,
+      life: 0,
+      maxLife: 0.65,
+      rgb: c[0] + ',' + c[1] + ',' + c[2],
+    }});
+  }}
+
+  const applySize = () => {{
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const w = Math.max(1, Math.floor(window.innerWidth || document.documentElement.clientWidth || 1));
+    const h = Math.max(1, Math.floor(window.innerHeight || document.documentElement.clientHeight || 1));
+    const scaleX = width > 1 ? w / width : 1;
+    const scaleY = height > 1 ? h / height : 1;
+    width = w;
+    height = h;
+    canvas.width = Math.max(1, Math.floor(width * dpr));
+    canvas.height = Math.max(1, Math.floor(height * dpr));
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    for (let i = 0; i < AMBIENT_COUNT; i += 1) {{
+      const p = ambient[i];
+      if (p.x <= 1.05 && p.y <= 1.05 && scaleX === 1 && scaleY === 1 && p._px !== 1) {{
+        p.x *= width;
+        p.y *= height;
+        p._px = 1;
+      }} else {{
+        p.x *= scaleX;
+        p.y *= scaleY;
       }}
-      if (!rafPending) {{
-        rafPending = true;
-        requestAnimationFrame(() => {{
-          rafPending = false;
-          glow.style.transform = 'translate3d(' + mx + 'px, ' + my + 'px, 0)';
-        }});
+    }}
+  }};
+
+  const spawnTrail = (x, y) => {{
+    const t = trails[trailCursor];
+    trailCursor = (trailCursor + 1) % TRAIL_POOL_SIZE;
+    const angle = Math.random() * Math.PI * 2;
+    const speed = 10 + Math.random() * 26;
+    const c = COLORS[trailCursor % COLORS.length];
+    t.x = x + (Math.random() - 0.5) * 6;
+    t.y = y + (Math.random() - 0.5) * 6;
+    t.vx = Math.cos(angle) * speed;
+    t.vy = Math.sin(angle) * speed - 6;
+    t.r = 1.0 + Math.random() * 1.4;
+    t.maxLife = 0.52 + Math.random() * 0.24;
+    t.life = t.maxLife;
+    t.rgb = c[0] + ',' + c[1] + ',' + c[2];
+  }};
+
+  const shouldPause = () =>
+    Boolean(document.hidden || document.body?.getAttribute('data-has-browser-hole') === 'true');
+
+  const tick = (ts) => {{
+    rafId = 0;
+    if (shouldPause()) {{
+      paused = true;
+      return;
+    }}
+    const dt = lastTs ? Math.min(0.033, Math.max(0.001, (ts - lastTs) / 1000)) : 1 / 120;
+    lastTs = ts;
+    const nowSec = ts * 0.001;
+
+    ctx.clearRect(0, 0, width, height);
+
+    // Update & draw ambient floating particles + cursor constellation lines (no shadowBlur)
+    ctx.lineWidth = 0.7;
+    for (let i = 0; i < AMBIENT_COUNT; i += 1) {{
+      const p = ambient[i];
+      p.x += p.vx * width * dt;
+      p.y += p.vy * height * dt;
+
+      if (mouseActive) {{
+        const dx = mouseX - p.x;
+        const dy = mouseY - p.y;
+        const dSq = dx * dx + dy * dy;
+        if (dSq > 1 && dSq < ATTRACT_RADIUS_SQ) {{
+          const d = Math.sqrt(dSq);
+          const pull = (1 - d / ATTRACT_RADIUS) * 26 * dt;
+          // Gentle orbital attraction toward pointer
+          const nx = dx / d;
+          const ny = dy / d;
+          p.x += (nx * 0.65 - ny * 0.35) * pull;
+          p.y += (ny * 0.65 + nx * 0.35) * pull;
+        }}
+        if (dSq < CONNECT_DIST_SQ) {{
+          const d = Math.sqrt(dSq);
+          const lineAlpha = (1 - d / CONNECT_DIST) * 0.22;
+          ctx.strokeStyle = 'rgba(' + p.rgb + ',' + lineAlpha.toFixed(3) + ')';
+          ctx.beginPath();
+          ctx.moveTo(p.x, p.y);
+          ctx.lineTo(mouseX, mouseY);
+          ctx.stroke();
+        }}
       }}
-    }}, {{ passive: true }});
-    document.addEventListener('pointerleave', () => {{
-      visible = false;
-      glow.style.opacity = '0';
-    }}, {{ passive: true }});
+
+      if (p.x < -12) p.x = width + 12;
+      else if (p.x > width + 12) p.x = -12;
+      if (p.y < -12) p.y = height + 12;
+      else if (p.y > height + 12) p.y = -12;
+
+      const pulse = 0.72 + 0.28 * Math.sin(nowSec * p.phaseSpeed + p.phase);
+      const alpha = p.baseAlpha * pulse;
+      ctx.fillStyle = 'rgba(' + p.rgb + ',' + alpha.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+      ctx.fill();
+    }}
+
+    // Update & draw fixed-pool pointer micro-trail particles
+    for (let i = 0; i < TRAIL_POOL_SIZE; i += 1) {{
+      const t = trails[i];
+      if (t.life <= 0) continue;
+      t.life -= dt;
+      if (t.life <= 0) {{
+        t.life = 0;
+        continue;
+      }}
+      t.x += t.vx * dt;
+      t.y += t.vy * dt;
+      t.vx *= 0.96;
+      t.vy *= 0.96;
+      const k = t.life / t.maxLife;
+      const a = k * k * 0.62;
+      ctx.fillStyle = 'rgba(' + t.rgb + ',' + a.toFixed(3) + ')';
+      ctx.beginPath();
+      ctx.arc(t.x, t.y, t.r * (0.45 + 0.55 * k), 0, Math.PI * 2);
+      ctx.fill();
+    }}
+
+    rafId = requestAnimationFrame(tick);
+  }};
+
+  const ensureRunning = () => {{
+    if (shouldPause()) {{
+      paused = true;
+      if (rafId) {{
+        cancelAnimationFrame(rafId);
+        rafId = 0;
+      }}
+      return;
+    }}
+    if (paused || !rafId) {{
+      paused = false;
+      lastTs = 0;
+      rafId = requestAnimationFrame(tick);
+    }}
+  }};
+
+  applySize();
+  ensureRunning();
+
+  const scheduleResize = () => {{
+    if (resizeTimer) clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {{
+      resizeTimer = 0;
+      applySize();
+    }}, 80);
+  }};
+  if (typeof ResizeObserver === 'function') {{
+    const ro = new ResizeObserver(scheduleResize);
+    ro.observe(stage);
+  }}
+  window.addEventListener('resize', scheduleResize, {{ passive: true }});
+
+  window.addEventListener('pointermove', (ev) => {{
+    mouseX = ev.clientX;
+    mouseY = ev.clientY;
+    mouseActive = true;
+    const dx = mouseX - lastSpawnX;
+    const dy = mouseY - lastSpawnY;
+    if (dx * dx + dy * dy >= 144) {{
+      spawnTrail(mouseX, mouseY);
+      lastSpawnX = mouseX;
+      lastSpawnY = mouseY;
+    }}
+  }}, {{ passive: true }});
+
+  document.addEventListener('pointerleave', () => {{
+    mouseActive = false;
+    mouseX = -9999;
+    mouseY = -9999;
+  }}, {{ passive: true }});
+
+  document.addEventListener('visibilitychange', ensureRunning, {{ passive: true }});
+  if (typeof MutationObserver === 'function' && document.body) {{
+    const mo = new MutationObserver(ensureRunning);
+    mo.observe(document.body, {{ attributes: true, attributeFilter: ['data-has-browser-hole'] }});
   }}
 }};
 if (document.body) __agMountAmbientStage();
@@ -1697,36 +1922,62 @@ html[data-ag-cs-style] .ag-cs-crab-hat-burst {
   display: none !important;
 }
 
-/* === Antigravity (AGY) Deep Space Orbital Canvas Backdrop === */
+/* === Antigravity (AGY) Deep Space Transparent Foreground over Middle-Layer Particle Stage === */
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"],
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] body {
+  background-color: #090C12 !important;
+}
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] #root {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+  background-color: transparent !important;
+}
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-shell:not([data-has-browser-hole="true"]),
-html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:not([data-has-browser-hole="true"]) {
-  background-color: #090C12 !important;
-  background-image:
-    radial-gradient(ellipse 76% 52% at 52% -4%, rgba(66, 133, 244, 0.18) 0%, rgba(99, 102, 241, 0.08) 42%, transparent 74%),
-    radial-gradient(circle 560px at 94% 96%, rgba(34, 211, 238, 0.10) 0%, transparent 66%),
-    radial-gradient(circle 540px at 6% 90%, rgba(139, 92, 246, 0.08) 0%, transparent 64%),
-    radial-gradient(rgba(148, 185, 255, 0.12) 1px, transparent 1px) !important;
-  background-size: 100% 100%, 100% 100%, 100% 100%, 26px 26px !important;
-  background-position: 0 0, 0 0, 0 0, 13px 13px !important;
-}
-
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:not([data-has-browser-hole="true"]),
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:is([data-ag-cs-in-home="1"], [data-ag-cs-home-sheet="1"]):not([data-has-browser-hole="true"]) {
-  background-color: #090C12 !important;
-  background-image:
-    radial-gradient(circle 380px at 50% 42%, transparent calc(100% - 1.5px), rgba(96, 165, 250, 0.13) calc(100% - 1px), rgba(96, 165, 250, 0.13) 100%, transparent calc(100% + 1px)),
-    radial-gradient(circle 600px at 50% 42%, transparent calc(100% - 1.5px), rgba(129, 140, 248, 0.08) calc(100% - 1px), rgba(129, 140, 248, 0.08) 100%, transparent calc(100% + 1px)),
-    radial-gradient(ellipse 72% 48% at 50% 10%, rgba(66, 133, 244, 0.22) 0%, rgba(99, 102, 241, 0.10) 42%, transparent 74%),
-    radial-gradient(circle 500px at 88% 88%, rgba(34, 211, 238, 0.10) 0%, transparent 66%),
-    radial-gradient(rgba(148, 185, 255, 0.13) 1px, transparent 1px) !important;
-  background-size: 100% 100%, 100% 100%, 100% 100%, 100% 100%, 26px 26px !important;
-  background-position: 0 0, 0 0, 0 0, 0 0, 13px 13px !important;
+  background-color: transparent !important;
+  background-image: none !important;
 }
 
-/* Keep inner home & conversation wrappers transparent so .agy-sheet orbital canvas shines through */
+/* Keep inner home & conversation wrappers transparent so middle-layer #ag-ambient-stage shines through */
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-home,
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] [data-testid="conversation-view"] {
   background: transparent !important;
   background-color: transparent !important;
+}
+
+/* === Seamless Top Navigation Bar === */
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet > div:has([data-testid="pane-titlebar-toolbar"]),
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet [data-testid="pane-titlebar-toolbar"],
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet > header,
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet > div.border-b:has([data-testid="pane-titlebar-toolbar"]) {
+  background: transparent !important;
+  background-color: transparent !important;
+  border-bottom: none !important;
+  border-bottom-color: transparent !important;
+  box-shadow: none !important;
+}
+/* Home sheet: float topbar seamlessly with no empty header band */
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:is([data-ag-cs-in-home="1"], [data-ag-cs-home-sheet="1"]) > div:has([data-testid="pane-titlebar-toolbar"]) {
+  position: absolute !important;
+  top: 0 !important;
+  left: 0 !important;
+  right: 0 !important;
+  z-index: 4 !important;
+  pointer-events: none !important;
+  background: transparent !important;
+}
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:is([data-ag-cs-in-home="1"], [data-ag-cs-home-sheet="1"]) > div:has([data-testid="pane-titlebar-toolbar"]) button,
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:is([data-ag-cs-in-home="1"], [data-ag-cs-home-sheet="1"]) > div:has([data-testid="pane-titlebar-toolbar"]) a,
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:is([data-ag-cs-in-home="1"], [data-ag-cs-home-sheet="1"]) > div:has([data-testid="pane-titlebar-toolbar"]) [role="button"] {
+  pointer-events: auto !important;
+}
+/* Conversation sheet: smooth top-to-transparent gradient so scrolled text blends softly */
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:not([data-ag-cs-in-home="1"]):not([data-ag-cs-home-sheet="1"]) > div:has([data-testid="pane-titlebar-toolbar"]) {
+  background: linear-gradient(180deg, rgba(9, 12, 18, 0.72) 0%, rgba(9, 12, 18, 0.28) 65%, transparent 100%) !important;
+  border-bottom: none !important;
+  box-shadow: none !important;
 }
 
 /* Elevated frosted glass card for Home usage stats & 120Hz smooth micro-transitions */
@@ -1747,70 +1998,27 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .ag-cs-home-panel:hover
   border-color: rgba(96, 165, 250, 0.24) !important;
 }
 
-/* === 120Hz GPU-Composited Ambient Aurora + Mouse Glow Stage === */
+/* === 120Hz Middle-Layer Interactive Particle Stage === */
 #ag-ambient-stage {
   position: fixed;
   inset: 0;
-  z-index: 2;
+  z-index: 0;
   pointer-events: none;
   overflow: hidden;
-  mix-blend-mode: screen;
   contain: strict;
+  background:
+    radial-gradient(ellipse 74% 50% at 54% -6%, rgba(66, 133, 244, 0.14) 0%, rgba(99, 102, 241, 0.05) 42%, transparent 74%),
+    radial-gradient(circle 540px at 92% 94%, rgba(34, 211, 238, 0.08) 0%, transparent 66%);
 }
 body[data-has-browser-hole="true"] #ag-ambient-stage {
   display: none !important;
 }
-#ag-ambient-stage .ag-amb-dots {
+#ag-particle-canvas {
   position: absolute;
   inset: 0;
-  background-image: radial-gradient(rgba(148, 185, 255, 0.085) 1px, transparent 1px);
-  background-size: 28px 28px;
-  opacity: 0.72;
-}
-#ag-ambient-stage .ag-amb-orb {
-  position: absolute;
-  border-radius: 9999px;
-  will-change: transform;
-  transform: translate3d(0, 0, 0);
-}
-#ag-ambient-stage .ag-amb-orb-a {
-  width: 680px;
-  height: 520px;
-  top: -180px;
-  left: 22%;
-  background: radial-gradient(circle, rgba(66, 133, 244, 0.16) 0%, rgba(99, 102, 241, 0.07) 44%, transparent 72%);
-  animation: ag-aurora-a 18s ease-in-out infinite alternate;
-}
-#ag-ambient-stage .ag-amb-orb-b {
-  width: 580px;
-  height: 580px;
-  bottom: -210px;
-  right: -80px;
-  background: radial-gradient(circle, rgba(34, 211, 238, 0.11) 0%, rgba(56, 189, 248, 0.04) 48%, transparent 74%);
-  animation: ag-aurora-b 22s ease-in-out infinite alternate;
-}
-#ag-ambient-stage .ag-amb-mouse {
-  position: absolute;
-  top: 0;
-  left: 0;
-  width: 460px;
-  height: 460px;
-  margin-left: -230px;
-  margin-top: -230px;
-  border-radius: 9999px;
-  background: radial-gradient(circle, rgba(96, 165, 250, 0.14) 0%, rgba(34, 211, 238, 0.06) 40%, transparent 72%);
-  opacity: 0;
-  will-change: transform, opacity;
-  transform: translate3d(-999px, -999px, 0);
-  transition: opacity 260ms ease;
-}
-@keyframes ag-aurora-a {
-  0%   { transform: translate3d(-4%, 0%, 0) scale(1); }
-  100% { transform: translate3d(10%, 6%, 0) scale(1.08); }
-}
-@keyframes ag-aurora-b {
-  0%   { transform: translate3d(0%, 0%, 0) scale(1); }
-  100% { transform: translate3d(-8%, -6%, 0) scale(1.1); }
+  width: 100%;
+  height: 100%;
+  display: block;
 }
 """
 

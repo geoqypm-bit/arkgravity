@@ -88,7 +88,14 @@ const FULL_PC_PERMISSIONS = [
   { name: 'ohos.permission.GET_WIFI_INFO' },
   { name: 'ohos.permission.KEEP_BACKGROUND_RUNNING' },
   { name: 'ohos.permission.RUNNING_LOCK' },
-  // User-grant / PC 2in1 capabilities
+  { name: 'ohos.permission.FILE_ACCESS_PERSIST' },
+  // User-grant / manual_settings / PC 2in1 capabilities
+  {
+    name: 'ohos.permission.ACCESS_USER_FULL_DISK',
+    reason: '$string:documents_dir',
+    usedScene: { abilities: ['EntryAbility'], when: 'inuse' },
+    reasonId: 16777248,
+  },
   {
     name: 'ohos.permission.READ_WRITE_USER_FILE',
     reason: '$string:documents_dir',
@@ -696,7 +703,7 @@ function main() {
   let fullPerms = true;
   let extractArgs = null;
   let versionName = '2.43.1';
-  let versionCode = 2043013;
+  let versionCode = 2043014;
   let bundleName = DEFAULT_BUNDLE_NAME;
   let replaceLsPath = null;
   let replaceHubPath = null;

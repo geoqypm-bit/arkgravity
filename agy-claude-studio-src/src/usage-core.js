@@ -4953,10 +4953,10 @@
     const activeUsedPct = mode === 'quota' ? quotaUsedPct : contextUsedPct;
     const pct = wantUsed ? activeUsedPct : activeRemainingPct;
     // Severity & color always reflect remaining headroom regardless of remaining/used display mode.
-    const level = activeRemainingPct <= 10 ? 'danger' : activeRemainingPct <= 30 ? 'warn' : 'ok';
+    const level = activeRemainingPct <= 10 ? 'danger' : activeRemainingPct <= 20 ? 'warn' : 'ok';
 
     const pctRound = Math.round(pct);
-    const color = level === 'danger' ? '#dc3c3d' : level === 'warn' ? '#fbb315' : '#257de0';
+    const color = level === 'danger' ? '#ef4444' : level === 'warn' ? '#f59e0b' : '#3b82f6';
     const dualQuota = computeDualQuotaRings(quotaInfo, display);
 
     const cycle = mode === 'quota'

@@ -363,10 +363,10 @@
   }
 
   const COMPACT_PILL_ICON_SVG =
-    '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
-    '<path class="ag-cs-cp-top" d="M5 2.75 8 5.75 11 2.75"/>' +
-    '<path class="ag-cs-cp-mid" d="M3.25 8h9.5"/>' +
-    '<path class="ag-cs-cp-bot" d="M5 13.25 8 10.25 11 13.25"/>' +
+    '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' +
+    '<path class="ag-cs-cp-top" d="M5.25 1.85 8 4.45 10.75 1.85"/>' +
+    '<path class="ag-cs-cp-mid" d="M3 8h10"/>' +
+    '<path class="ag-cs-cp-bot" d="M5.25 14.15 8 11.55 10.75 14.15"/>' +
     '</svg>';
 
   function isCompactPillEnabledForCard(card, footer) {
@@ -531,7 +531,7 @@
       if (hasUsage && Number.isFinite(ring.contextRemainingPct)) {
         usedPct = Math.round(ring.contextUsedPct);
         if (ring.contextRemainingPct <= 10) lowLevel = 'danger';
-        else if (ring.contextRemainingPct <= 25) lowLevel = 'warn';
+        else if (ring.contextRemainingPct <= 20) lowLevel = 'warn';
       }
     }
     const tip =
