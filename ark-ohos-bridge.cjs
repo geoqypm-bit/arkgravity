@@ -518,6 +518,38 @@ function install(deps = {}, options = {}) {
     }, 1500);
     if (typeof warmTimer.unref === 'function') warmTimer.unref();
   }
+
+  const runStartupPermissionAudit = async () => {
+    try {
+      for (const kind of ['microphone', 'camera']) {
+        const st = safeMediaStatus(systemPreferences, kind);
+        if (st !== 'granted' && typeof systemPreferences?.askForMediaAccess === 'function') {
+          try {
+            await systemPreferences.askForMediaAccess(kind);
+          } catch {
+            // Non-fatal: user may decline individual prompt
+          }
+        }
+      }
+      const addon = getCuaNapi();
+      if (addon && typeof addon.info === 'function' && typeof addon.requestAuthStart === 'function') {
+        const cur = parseNapiJson(addon.info());
+        if (cur.injectionStatus === 'AUTHORIZED') {
+          cuaAuthState.authorized = true;
+        } else {
+          addon.requestAuthStart();
+        }
+      }
+    } catch {
+      // Non-fatal startup permission sweep
+    }
+  };
+  if (options.skipStartupPermPrompt !== true) {
+    const permTimer = setTimeout(() => {
+      void runStartupPermissionAudit();
+    }, options.startupPermDelayMs ?? 2500);
+    if (typeof permTimer.unref === 'function') permTimer.unref();
+  }
   const reauthorizeFn =
     options.reauthorizeFn ||
     ((win) => require('./pc-projects.cjs').reauthorize(win));
@@ -1066,6 +1098,7 @@ function install(deps = {}, options = {}) {
   return {
     stopKeepAwake,
     stopBridgeServer,
+    runStartupPermissionAudit,
     getMcpConfigPath: () => getMcpConfigPath(homeDir),
     getBridgeMetaPath: () => bridgeMetaPath,
   };

@@ -4,6 +4,11 @@
 
 ## 本版更新内容
 
+- **2043013 终极打磨：1:1 逆序 3D 光线步进开屏、像素级官方 A 标、120fps 动态极光鼠标追光、OOP 光栅化与启动自动鉴权**：
+  - 开屏 `morphProg` 重写为 **3D 光线步进（Raymarched SDF）变形着色器**（1:1 逆序还原参考视频：Gemini 四角星 → 4 脚圆润山峰 → 4 脚熔合为 2 脚 → 像素级精确 `archAtlas` 官方 A 标贴图交叉溶解），彻底消除左下/右下角畸变与交接跳色。
+  - 新增 **120fps GPU 合成动态背景层 `#ag-ambient-stage`**（`mix-blend-mode: screen` + 双轨道慢速极光 + `28px` 微点阵 + `requestAnimationFrame` + `translate3d` 零重绘鼠标追光），穿透内层 `#0B0E14` 容器覆盖首页与所有对话页，并自动避开内嵌浏览器孔洞。
+  - `harmony.cjs` 新增 `enable-oop-rasterization`（共 6 项安全 GPU 加速开关，保留原生 120Hz VSync）。
+  - `ark-ohos-bridge.cjs` 启动 `2.5s` 后自动巡检并申请所有未授权的运行时权限（麦克风、摄像头、`ark_cua_napi.node` 输入注入授权）。
 - **CUA 极速低延迟重构 + 批处理工具 `computer_batch`（`2043012`）**：
   - 缩短原生 `ark-cua-napi.c` 按键/点击/滚轮间隔（点击 `24ms`、组合键 `30ms`），`ark-ohos-bridge.cjs` 启动后后台预热 `dlopen` 并缓存 `cuaAuthorized` 跳过重复鉴权 IPC，长文本（`≥4` 字符或中文）直接走剪贴板粘贴。
   - `/capture` 新增 `inline: true` + `saveToDisk: false` 内存直出 base64（默认 `1440×960` / `q=78`），消除冗余落盘；`ark-cua-mcp.cjs` 启用 HTTP Keep-Alive 长连接池与元数据/屏幕尺寸缓存，截屏优先直连主进程回环桥。
@@ -42,7 +47,7 @@
   - `dist/ark-ohos-bridge.cjs`（10 个限权 `ark:*` IPC 通道）+ `session.defaultSession` 音视频/剪贴板/屏幕捕获放行（保留 File System Access 默认检查）。
   - 应用内 **「鸿蒙能力」** 中心整合：全盘/桌面/文档/下载/麦克风/摄像头/屏幕捕获/剪贴板实时探针、打开系统设置、重新授权项目文件夹、一键截屏并复制剪贴板（支持 `desktopCapturer` → `ark-cua` 自动降级）、长任务防休眠开关、DevBox MCP 与海泰浏览器 CDP 一键接入。
 - **鸿蒙 PC 全量 18 项权限默认开启**：覆盖全盘文件、桌面/文档/下载、持久化授权、剪贴板、截屏、辅助操作（`CONTROL_DEVICE`）、麦克风、摄像头、蓝牙、Wi-Fi 与后台保活；`resources.index` 严格对齐 RestoolV2 无尾随 NUL 格式。
-- **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043012`（可平滑覆盖 `2043003`–`2043011`）。
+- **版本与平滑升级**：`bundleName` 为 `com.geohaprr.arkgravityohos`，`versionName: "2.43.1"`、`versionCode: 2043013`（可平滑覆盖 `2043003`–`2043012`）。
 
 ## 启用本机电脑控制（CUA）
 

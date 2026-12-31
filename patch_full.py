@@ -520,6 +520,40 @@ const __agApplyEarlyAgyAttrs = () => {{
 }};
 __agApplyEarlyAgyAttrs();
 
+const __agMountAmbientStage = () => {{
+  if (document.getElementById('ag-ambient-stage') || !document.body) return;
+  const stage = document.createElement('div');
+  stage.id = 'ag-ambient-stage';
+  stage.setAttribute('aria-hidden', 'true');
+  stage.innerHTML = '<div class="ag-amb-dots"></div><div class="ag-amb-orb ag-amb-orb-a"></div><div class="ag-amb-orb ag-amb-orb-b"></div><div class="ag-amb-mouse"></div>';
+  document.body.appendChild(stage);
+  const glow = stage.querySelector('.ag-amb-mouse');
+  if (glow) {{
+    let mx = -999, my = -999, rafPending = false, visible = false;
+    window.addEventListener('pointermove', (ev) => {{
+      mx = ev.clientX;
+      my = ev.clientY;
+      if (!visible) {{
+        visible = true;
+        glow.style.opacity = '1';
+      }}
+      if (!rafPending) {{
+        rafPending = true;
+        requestAnimationFrame(() => {{
+          rafPending = false;
+          glow.style.transform = 'translate3d(' + mx + 'px, ' + my + 'px, 0)';
+        }});
+      }}
+    }}, {{ passive: true }});
+    document.addEventListener('pointerleave', () => {{
+      visible = false;
+      glow.style.opacity = '0';
+    }}, {{ passive: true }});
+  }}
+}};
+if (document.body) __agMountAmbientStage();
+else document.addEventListener('DOMContentLoaded', __agMountAmbientStage, {{ once: true }});
+
 let __agUiBootStarted = false;
 let __agUiBootTimer = 0;
 const __agRunStudioUi = () => {{
@@ -1713,10 +1747,70 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .ag-cs-home-panel:hover
   border-color: rgba(96, 165, 250, 0.24) !important;
 }
 
-/* Crisp 120Hz GPU-accelerated interactive transitions */
-html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-shell button,
-html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-shell a {
-  transition-timing-function: cubic-bezier(0.2, 0.8, 0.2, 1);
+/* === 120Hz GPU-Composited Ambient Aurora + Mouse Glow Stage === */
+#ag-ambient-stage {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  overflow: hidden;
+  mix-blend-mode: screen;
+  contain: strict;
+}
+body[data-has-browser-hole="true"] #ag-ambient-stage {
+  display: none !important;
+}
+#ag-ambient-stage .ag-amb-dots {
+  position: absolute;
+  inset: 0;
+  background-image: radial-gradient(rgba(148, 185, 255, 0.085) 1px, transparent 1px);
+  background-size: 28px 28px;
+  opacity: 0.72;
+}
+#ag-ambient-stage .ag-amb-orb {
+  position: absolute;
+  border-radius: 9999px;
+  will-change: transform;
+  transform: translate3d(0, 0, 0);
+}
+#ag-ambient-stage .ag-amb-orb-a {
+  width: 680px;
+  height: 520px;
+  top: -180px;
+  left: 22%;
+  background: radial-gradient(circle, rgba(66, 133, 244, 0.16) 0%, rgba(99, 102, 241, 0.07) 44%, transparent 72%);
+  animation: ag-aurora-a 18s ease-in-out infinite alternate;
+}
+#ag-ambient-stage .ag-amb-orb-b {
+  width: 580px;
+  height: 580px;
+  bottom: -210px;
+  right: -80px;
+  background: radial-gradient(circle, rgba(34, 211, 238, 0.11) 0%, rgba(56, 189, 248, 0.04) 48%, transparent 74%);
+  animation: ag-aurora-b 22s ease-in-out infinite alternate;
+}
+#ag-ambient-stage .ag-amb-mouse {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 460px;
+  height: 460px;
+  margin-left: -230px;
+  margin-top: -230px;
+  border-radius: 9999px;
+  background: radial-gradient(circle, rgba(96, 165, 250, 0.14) 0%, rgba(34, 211, 238, 0.06) 40%, transparent 72%);
+  opacity: 0;
+  will-change: transform, opacity;
+  transform: translate3d(-999px, -999px, 0);
+  transition: opacity 260ms ease;
+}
+@keyframes ag-aurora-a {
+  0%   { transform: translate3d(-4%, 0%, 0) scale(1); }
+  100% { transform: translate3d(10%, 6%, 0) scale(1.08); }
+}
+@keyframes ag-aurora-b {
+  0%   { transform: translate3d(0%, 0%, 0) scale(1); }
+  100% { transform: translate3d(-8%, -6%, 0) scale(1.1); }
 }
 """
 
@@ -1897,15 +1991,56 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           });
           const lblImg = lctx.getImageData(0, 0, lc.width, lc.height);
 
+          const agPath = 'M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z';
+          const arcS = 512;
+          const arcC = document.createElement('canvas');
+          arcC.width = arcS;
+          arcC.height = arcS;
+          const arcCtx = arcC.getContext('2d');
+          arcCtx.clearRect(0, 0, arcS, arcS);
+          arcCtx.save();
+          // Match exact normAG mapping: x -> (x - 89.8727)/75, y -> (90 - y)/75 over [-1.2, 1.2]
+          const svgScale = arcS / (2.4 * 75.0);
+          arcCtx.translate(arcS * 0.5, arcS * 0.5);
+          arcCtx.scale(svgScale, svgScale);
+          arcCtx.translate(-89.8727, -90.0);
+          if (typeof Path2D === 'function') {
+            arcCtx.clip(new Path2D(agPath));
+          }
+          const baseGrad = arcCtx.createLinearGradient(180 * 0.18, 180 * 0.90, 180 * 0.82, 180 * 0.12);
+          baseGrad.addColorStop(0.0, '#3b82f6');
+          baseGrad.addColorStop(0.5, '#2563eb');
+          baseGrad.addColorStop(1.0, '#3b82f6');
+          arcCtx.fillStyle = baseGrad;
+          arcCtx.fillRect(0, 0, 180, 180);
+          const grnGrad = arcCtx.createRadialGradient(180 * 0.35, 180 * 0.42, 0, 180 * 0.35, 180 * 0.42, 180 * 0.34);
+          grnGrad.addColorStop(0.0, 'rgba(52,168,83,0.92)');
+          grnGrad.addColorStop(1.0, 'rgba(52,168,83,0)');
+          arcCtx.fillStyle = grnGrad;
+          arcCtx.fillRect(0, 0, 180, 180);
+          const yelGrad = arcCtx.createRadialGradient(180 * 0.44, 180 * 0.16, 0, 180 * 0.44, 180 * 0.16, 180 * 0.36);
+          yelGrad.addColorStop(0.0, 'rgba(251,188,5,1)');
+          yelGrad.addColorStop(1.0, 'rgba(251,188,5,0)');
+          arcCtx.fillStyle = yelGrad;
+          arcCtx.fillRect(0, 0, 180, 180);
+          const redGrad = arcCtx.createRadialGradient(180 * 0.62, 180 * 0.16, 0, 180 * 0.62, 180 * 0.16, 180 * 0.42);
+          redGrad.addColorStop(0.0, 'rgba(234,67,53,1)');
+          redGrad.addColorStop(1.0, 'rgba(234,67,53,0)');
+          arcCtx.fillStyle = redGrad;
+          arcCtx.fillRect(0, 0, 180, 180);
+          arcCtx.restore();
+          const archImg = arcCtx.getImageData(0, 0, arcS, arcS);
+
           return {
             elAtlas: { width: ac.width, height: ac.height, data: new Uint8Array(elImg.data.buffer) },
             lblAtlas: { width: lc.width, height: lc.height, data: new Uint8Array(lblImg.data.buffer) },
+            archAtlas: { width: arcS, height: arcS, data: new Uint8Array(archImg.data.buffer) },
           };
         }
 
         // Self-contained WebGL2 renderer (runs identically in Blob Worker or main-thread fallback)
-        function createSplashRenderer(canvas, initW, initH, initDpr, elAtlas, lblAtlas, elements, hooks) {
-          const MIN_LAUNCH_AT = 4.25;
+        function createSplashRenderer(canvas, initW, initH, initDpr, elAtlas, lblAtlas, archAtlas, elements, hooks) {
+          const MIN_LAUNCH_AT = 4.35;
           const HOLD_TIMEOUT_AT = 15.0;
           const LAUNCH_FADE_DUR = 0.40;
           const MAX_LONG_EDGE = 2400;
@@ -2104,88 +2239,130 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             );
 
             morphProg = makeProgram(
-              'attribute vec2 aStarPos; attribute vec2 aArchPos; attribute vec2 aUV;' +
-              'uniform vec2 uRes; uniform float uScale; uniform float uMorph; uniform vec2 uOffsetPx;' +
-              'varying vec2 vPosN; varying vec2 vStarOrig; varying vec3 vNormal; varying float vEdge; varying float vShadeAmt; varying float vHeight;' +
-              'vec3 rot3(vec3 p, float roll, float pitch, float yaw) {' +
-              '  float cr = cos(roll), sr = sin(roll);' +
-              '  vec3 r1 = vec3(p.x * cr - p.y * sr, p.x * sr + p.y * cr, p.z);' +
-              '  float cp = cos(pitch), sp_ = sin(pitch);' +
-              '  vec3 r2 = vec3(r1.x, r1.y * cp + r1.z * sp_, -r1.y * sp_ + r1.z * cp);' +
-              '  float cy = cos(yaw), sy = sin(yaw);' +
-              '  return vec3(r2.x * cy + r2.z * sy, r2.y, -r2.x * sy + r2.z * cy);' +
-              '}' +
+              'attribute vec2 aPos; uniform vec2 uRes; uniform float uScale; uniform vec2 uOffsetPx; varying vec2 vP;' +
               'void main() {' +
-              '  vEdge = aUV.y; vStarOrig = aStarPos;' +
-              '  float m = clamp(uMorph, 0.0, 1.0);' +
-              '  float env = sin(m * 3.14159265);' +
-              '  float mEase = m * m * (3.0 - 2.0 * m);' +
-              '  float mBot = smoothstep(0.0, 0.52, m);' +
-              '  float mTop = smoothstep(0.0, 0.72, m);' +
-              '  float bottomW = clamp(-aUV.y, 0.0, 1.0) * (1.0 - abs(aUV.x) * 0.75);' +
-              '  float topW = clamp(aUV.y, 0.0, 1.0) * (1.0 - abs(aUV.x) * 0.75);' +
-              '  float mLocal = mix(mEase, mBot, bottomW);' +
-              '  mLocal = mix(mLocal, mTop, topW);' +
-              '  vec2 p2 = mix(aStarPos, aArchPos, mLocal);' +
-              '  float r2 = dot(p2, p2);' +
-              '  float gExp = exp(-r2 * 2.2);' +
-              '  float z = (gExp * 0.48 - 0.10) * env;' +
-              '  float roll = -0.06 * env;' +
-              '  float pitch = 0.30 * env;' +
-              '  float yaw = 0.14 * env;' +
-              '  vec3 pos3d = rot3(vec3(p2, z), roll, pitch, yaw);' +
-              '  float dzdx = -4.4 * p2.x * gExp * 0.48 * env;' +
-              '  float dzdy = -4.4 * p2.y * gExp * 0.48 * env;' +
-              '  vec3 nLocal = normalize(vec3(-dzdx, -dzdy, 1.0));' +
-              '  vec3 nRot = rot3(nLocal, roll, pitch, yaw);' +
-              '  if (nRot.z < 0.0) nRot = -nRot;' +
-              '  vec3 finalN = normalize(mix(vec3(0.0, 0.0, 1.0), nRot, env));' +
-              '  float persp = 4.5 / max(1.8, 4.5 - pos3d.z * 0.85);' +
-              '  vec2 proj2d = pos3d.xy * persp;' +
-              '  vPosN = proj2d; vNormal = finalN; vShadeAmt = env; vHeight = pos3d.y;' +
-              '  vec2 clip = (proj2d * uScale + uOffsetPx) / (uRes * 0.5);' +
-              '  gl_Position = vec4(clip.x, clip.y, clamp(-pos3d.z * 0.35, -0.95, 0.95), 1.0);' +
+              '  vP = aPos * 1.35;' +
+              '  vec2 clip = (vP * uScale + uOffsetPx) / (uRes * 0.5);' +
+              '  gl_Position = vec4(clip.x, clip.y, 0.0, 1.0);' +
               '}',
               'precision highp float;' +
-              'varying vec2 vPosN; varying vec2 vStarOrig; varying vec3 vNormal; varying float vEdge; varying float vShadeAmt; varying float vHeight;' +
-              'uniform float uAlpha; uniform float uBloomFill; uniform float uGlint; uniform float uArchMix; uniform float uSheenPhase;' +
+              'varying vec2 vP;' +
+              'uniform float uMorph; uniform float uAlpha; uniform float uBloomFill; uniform float uGlint; uniform float uSheenPhase; uniform sampler2D uArchTex;' +
+              'float smin(float a, float b, float k) {' +
+              '  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);' +
+              '  return mix(b, a, h) - k * h * (1.0 - h);' +
+              '}' +
+              'float sdCapsule(vec3 p, vec3 a, vec3 b, float r1, float r2) {' +
+              '  vec3 pa = p - a, ba = b - a;' +
+              '  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);' +
+              '  return length(pa - ba * h) - mix(r1, r2, h);' +
+              '}' +
+              'vec3 starColor(vec2 q) {' +
+              '  vec3 gBlue = vec3(0.259, 0.522, 0.957); vec3 gRed = vec3(0.918, 0.263, 0.208);' +
+              '  vec3 gYel = vec3(0.984, 0.737, 0.020); vec3 gGrn = vec3(0.204, 0.659, 0.325);' +
+              '  vec3 c = gBlue;' +
+              '  c = mix(c, gYel, smoothstep(0.92, 0.0, length(q - vec2(-0.62, 0.04))));' +
+              '  c = mix(c, gRed, smoothstep(0.80, 0.0, length(q - vec2(-0.04, 0.64))));' +
+              '  c = mix(c, gGrn, smoothstep(0.82, 0.0, length(q - vec2(-0.10, -0.62))));' +
+              '  c = mix(c, gBlue, smoothstep(0.82, 0.0, length(q - vec2(0.58, 0.02))) * 0.78);' +
+              '  return c;' +
+              '}' +
+              'float sdTent(vec3 p, float peakY, float footX, float footY, float legZ, float yaw) {' +
+              '  float cy = cos(yaw), sy = sin(yaw);' +
+              '  vec3 q = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);' +
+              '  vec3 apex = vec3(0.0, peakY, 0.0);' +
+              '  float rTop = mix(0.26, 0.19, smoothstep(0.0, 0.6, peakY));' +
+              '  float rBot = 0.088;' +
+              '  float d0 = sdCapsule(q, apex, vec3(-footX, footY,  legZ), rTop, rBot);' +
+              '  float d1 = sdCapsule(q, apex, vec3( footX, footY,  legZ), rTop, rBot);' +
+              '  float d2 = sdCapsule(q, apex, vec3(-footX, footY, -legZ), rTop, rBot);' +
+              '  float d3 = sdCapsule(q, apex, vec3( footX, footY, -legZ), rTop, rBot);' +
+              '  float dCore = length((q - vec3(0.0, peakY * 0.72, 0.0)) * vec3(1.0, 1.15, 1.0)) - rTop * 1.18;' +
+              '  float d = smin(smin(d0, d1, 0.28), smin(d2, d3, 0.28), 0.28);' +
+              '  return smin(d, dCore, 0.22);' +
+              '}' +
+              'vec3 tentGrad(vec3 p, float peakY, float footX, float footY, float legZ, float yaw) {' +
+              '  vec2 e = vec2(0.01, 0.0);' +
+              '  return normalize(vec3(' +
+              '    sdTent(p + e.xyy, peakY, footX, footY, legZ, yaw) - sdTent(p - e.xyy, peakY, footX, footY, legZ, yaw),' +
+              '    sdTent(p + e.yxy, peakY, footX, footY, legZ, yaw) - sdTent(p - e.yxy, peakY, footX, footY, legZ, yaw),' +
+              '    sdTent(p + e.yyx, peakY, footX, footY, legZ, yaw) - sdTent(p - e.yyx, peakY, footX, footY, legZ, yaw)' +
+              '  ));' +
+              '}' +
+              'vec3 tentColor(vec3 p, float peakY) {' +
+              '  vec3 gBlue = vec3(0.11, 0.49, 0.99); vec3 gCyan = vec3(0.08, 0.68, 0.98);' +
+              '  vec3 gYel = vec3(0.99, 0.80, 0.04); vec3 gOrg = vec3(0.98, 0.46, 0.08); vec3 gRed = vec3(0.94, 0.24, 0.16);' +
+              '  float h = clamp((p.y + 0.56) / max(0.35, peakY + 0.56), 0.0, 1.0);' +
+              '  vec3 c = mix(gBlue, gCyan, smoothstep(0.12, 0.58, h));' +
+              '  c = mix(c, gYel, smoothstep(0.55, 0.78, h));' +
+              '  c = mix(c, gOrg, smoothstep(0.73, 0.90, h));' +
+              '  c = mix(c, gRed, smoothstep(0.84, 1.0, h));' +
+              '  return c;' +
+              '}' +
               'void main() {' +
-              '  if (uAlpha <= 0.005) discard; float distC = length(vPosN);' +
-              '  float bloomMask = uBloomFill >= 0.999 ? 1.0 : smoothstep(uBloomFill * 1.28, uBloomFill * 1.28 - 0.38, distC);' +
+              '  if (uAlpha <= 0.005) discard;' +
+              '  float distC = length(vP);' +
+              '  float bloomMask = uBloomFill >= 0.999 ? 1.0 : smoothstep(uBloomFill * 1.32, uBloomFill * 1.32 - 0.36, distC);' +
               '  if (bloomMask <= 0.004) discard;' +
-              '  vec3 gBlue = vec3(0.259, 0.522, 0.957); vec3 gRed = vec3(0.918, 0.263, 0.208); vec3 gYel = vec3(0.984, 0.737, 0.020); vec3 gGrn = vec3(0.204, 0.659, 0.325);' +
-              '  vec3 starCol = gBlue;' +
-              '  starCol = mix(starCol, gYel, smoothstep(0.88, 0.0, length(vStarOrig - vec2(-0.62, 0.04))));' +
-              '  starCol = mix(starCol, gRed, smoothstep(0.76, 0.0, length(vStarOrig - vec2(-0.04, 0.64))));' +
-              '  starCol = mix(starCol, gGrn, smoothstep(0.78, 0.0, length(vStarOrig - vec2(-0.10, -0.62))));' +
-              '  starCol = mix(starCol, gBlue, smoothstep(0.78, 0.0, length(vStarOrig - vec2(0.58, 0.02))) * 0.78);' +
-              '  vec2 svgUv = vec2((vPosN.x * 75.0 + 89.8727) / 180.0, (90.0 - vPosN.y * 75.0) / 180.0);' +
-              '  vec2 lgDir = vec2(0.64, -0.78);' +
-              '  float lgT = clamp(dot(svgUv - vec2(0.18, 0.90), lgDir) / dot(lgDir, lgDir), 0.0, 1.0);' +
-              '  vec3 cBlueA = vec3(0.231, 0.510, 0.965); vec3 cBlueB = vec3(0.145, 0.388, 0.922);' +
-              '  vec3 archCol = lgT < 0.5 ? mix(cBlueA, cBlueB, lgT * 2.0) : mix(cBlueB, cBlueA, (lgT - 0.5) * 2.0);' +
-              '  float aGrn = (1.0 - clamp(length(svgUv - vec2(0.35, 0.42)) / 0.36, 0.0, 1.0)) * 0.94;' +
-              '  archCol = mix(archCol, gGrn, aGrn);' +
-              '  float aYel = pow(max(0.0, 1.0 - clamp(length(svgUv - vec2(0.44, 0.16)) / 0.36, 0.0, 1.0)), 1.35);' +
-              '  archCol = mix(archCol, gYel, aYel);' +
-              '  float aRed = pow(max(0.0, 1.0 - clamp(length(svgUv - vec2(0.62, 0.16)) / 0.42, 0.0, 1.0)), 1.35);' +
-              '  archCol = mix(archCol, gRed, aRed);' +
-              '  vec3 baseCol = mix(starCol, archCol, uArchMix);' +
-              '  vec3 N = normalize(vNormal);' +
-              '  vec3 L = normalize(vec3(-0.35, 0.55, 0.76));' +
-              '  vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));' +
-              '  float ndotl = clamp(dot(N, L), 0.0, 1.0);' +
-              '  float wrapDiff = 0.80 + 0.24 * ndotl;' +
-              '  float spec = pow(max(dot(N, H), 0.0), 22.0) * 0.16;' +
-              '  float rimLift = pow(1.0 - clamp(abs(N.z), 0.0, 1.0), 2.2) * 0.09;' +
-              '  vec3 litCol = baseCol * wrapDiff + vec3(0.92, 0.96, 1.0) * spec + mix(baseCol, vec3(0.35, 0.62, 1.0), 0.5) * rimLift;' +
-              '  vec3 col = mix(baseCol, litCol, vShadeAmt) + vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.65;' +
-              '  float diag = vPosN.x * 0.7 + vPosN.y * 0.7;' +
-              '  float sheenAmt = uArchMix < 0.99 ? 0.22 : 0.08;' +
-              '  col += vec3(1.0, 0.98, 0.94) * exp(-pow(diag - uSheenPhase, 2.0) * 16.0) * sheenAmt;' +
-              '  float edgeSoft = smoothstep(0.0, 0.04, vEdge + 1.0) * smoothstep(0.0, 0.04, 1.0 - vEdge);' +
-              '  float finalA = uAlpha * bloomMask * mix(0.92, 1.0, edgeSoft);' +
-              '  gl_FragColor = vec4(col * finalA, finalA);' +
+              '  float m = clamp(uMorph, 0.0, 1.0);' +
+              '  vec2 archUv = vec2(vP.x / 2.4 + 0.5, 0.5 - vP.y / 2.4);' +
+              '  vec4 archTex = (archUv.x >= 0.0 && archUv.x <= 1.0 && archUv.y >= 0.0 && archUv.y <= 1.0) ? texture2D(uArchTex, archUv) : vec4(0.0);' +
+              '  if (m >= 0.999) {' +
+              '    if (archTex.a <= 0.004) discard;' +
+              '    float diag = vP.x * 0.7 + vP.y * 0.7;' +
+              '    vec3 c = archTex.rgb + vec3(1.0, 0.98, 0.94) * exp(-pow(diag - uSheenPhase, 2.0) * 16.0) * 0.075;' +
+              '    float a = archTex.a * uAlpha * bloomMask;' +
+              '    gl_FragColor = vec4(c * a, a);' +
+              '    return;' +
+              '  }' +
+              '  float starD = pow(pow(abs(vP.x), 0.56) + pow(abs(vP.y), 0.56), 1.0 / 0.56) - 0.96;' +
+              '  float starA = 1.0 - smoothstep(-0.014, 0.014, starD);' +
+              '  vec3 starC = starColor(vP) + vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.65;' +
+              '  if (m <= 0.001) {' +
+              '    float a = starA * uAlpha * bloomMask;' +
+              '    if (a <= 0.004) discard;' +
+              '    gl_FragColor = vec4(starC * a, a);' +
+              '    return;' +
+              '  }' +
+              '  float rise = smoothstep(0.0, 0.34, m);' +
+              '  float fuse = smoothstep(0.56, 0.88, m);' +
+              '  float peakY = mix(0.20, 0.58, rise) - 0.03 * fuse;' +
+              '  float footX = mix(0.56, 0.66, rise) + 0.14 * fuse;' +
+              '  float footY = mix(-0.18, -0.56, rise) - 0.16 * fuse;' +
+              '  float legZ = 0.50 * sin(clamp(m / 0.88, 0.0, 1.0) * 3.14159265);' +
+              '  float yaw = 0.24 * sin(clamp(m / 0.86, 0.0, 1.0) * 3.14159265);' +
+              '  vec3 ro = vec3(vP.x, vP.y - 0.06 * rise + 0.06 * fuse, 2.8);' +
+              '  vec3 rd = vec3(0.0, 0.0, -1.0);' +
+              '  float tHit = 0.0; float hit = 0.0;' +
+              '  for (int i = 0; i < 28; i++) {' +
+              '    vec3 rp = ro + rd * tHit;' +
+              '    float d = sdTent(rp, peakY, footX, footY, legZ, yaw);' +
+              '    if (d < 0.008) { hit = 1.0; break; }' +
+              '    tHit += max(d, 0.02);' +
+              '    if (tHit > 5.4) break;' +
+              '  }' +
+              '  vec4 tentOut = vec4(0.0);' +
+              '  if (hit > 0.5) {' +
+              '    vec3 hp = ro + rd * tHit;' +
+              '    vec3 N = tentGrad(hp, peakY, footX, footY, legZ, yaw);' +
+              '    vec3 L = normalize(vec3(-0.35, 0.58, 0.74));' +
+              '    vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));' +
+              '    float diff = 0.74 + 0.30 * clamp(dot(N, L), 0.0, 1.0);' +
+              '    float spec = pow(max(dot(N, H), 0.0), 26.0) * 0.22;' +
+              '    float rim = pow(1.0 - clamp(abs(N.z), 0.0, 1.0), 2.4) * 0.14;' +
+              '    vec3 tc = tentColor(hp, peakY) * diff + vec3(0.95, 0.98, 1.0) * spec + vec3(0.32, 0.68, 1.0) * rim;' +
+              '    tentOut = vec4(tc, 1.0);' +
+              '  }' +
+              '  float wStar = 1.0 - smoothstep(0.02, 0.20, m);' +
+              '  float wArch = smoothstep(0.76, 0.96, m);' +
+              '  vec4 outCol = mix(tentOut, vec4(starC, starA), wStar);' +
+              '  outCol = mix(outCol, archTex, wArch);' +
+              '  float diag = vP.x * 0.7 + vP.y * 0.7;' +
+              '  outCol.rgb += vec3(1.0, 0.98, 0.94) * exp(-pow(diag - uSheenPhase, 2.0) * 16.0) * 0.12;' +
+              '  outCol.rgb += vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.45;' +
+              '  float finalA = outCol.a * uAlpha * bloomMask;' +
+              '  if (finalA <= 0.004) discard;' +
+              '  gl_FragColor = vec4(outCol.rgb * finalA, finalA);' +
               '}'
             );
           } catch (err) {
@@ -2242,9 +2419,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               uAlpha: gl.getUniformLocation(dotProg, 'uAlpha'),
             },
             morph: {
-              aStarPos: gl.getAttribLocation(morphProg, 'aStarPos'),
-              aArchPos: gl.getAttribLocation(morphProg, 'aArchPos'),
-              aUV: gl.getAttribLocation(morphProg, 'aUV'),
+              aPos: gl.getAttribLocation(morphProg, 'aPos'),
               uRes: gl.getUniformLocation(morphProg, 'uRes'),
               uScale: gl.getUniformLocation(morphProg, 'uScale'),
               uMorph: gl.getUniformLocation(morphProg, 'uMorph'),
@@ -2252,8 +2427,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               uAlpha: gl.getUniformLocation(morphProg, 'uAlpha'),
               uBloomFill: gl.getUniformLocation(morphProg, 'uBloomFill'),
               uGlint: gl.getUniformLocation(morphProg, 'uGlint'),
-              uArchMix: gl.getUniformLocation(morphProg, 'uArchMix'),
               uSheenPhase: gl.getUniformLocation(morphProg, 'uSheenPhase'),
+              uArchTex: gl.getUniformLocation(morphProg, 'uArchTex'),
             },
           };
 
@@ -2265,37 +2440,10 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           gl.bindBuffer(gl.ARRAY_BUFFER, bgBuf);
           gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
 
-          const MESH_U = 64, MESH_V = 32;
-          const starVerts = [], archVerts = [], uvVerts = [];
-          const sampleStarUV = (u, v) => {
-            const au = Math.abs(u);
-            return [u * 0.96, Math.pow(Math.max(0, 1 - Math.pow(au, 0.56)), 1 / 0.56) * 0.96 * v];
-          };
-          for (let iu = 0; iu < MESH_U; iu += 1) {
-            const u0 = -1 + (2 * iu) / MESH_U, u1 = -1 + (2 * (iu + 1)) / MESH_U;
-            for (let iv = 0; iv < MESH_V; iv += 1) {
-              const v0 = -1 + (2 * iv) / MESH_V, v1 = -1 + (2 * (iv + 1)) / MESH_V;
-              const quads = [[u0, v0], [u1, v0], [u0, v1], [u1, v0], [u1, v1], [u0, v1]];
-              for (let q = 0; q < quads.length; q += 1) {
-                const qu = quads[q][0], qv = quads[q][1];
-                const sp = sampleStarUV(qu, qv);
-                const ap = sampleOfficialArchUV(qu, qv);
-                starVerts.push(sp[0], sp[1]);
-                archVerts.push(ap[0], ap[1]);
-                uvVerts.push(qu, qv);
-              }
-            }
-          }
-          const morphStarBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, morphStarBuf);
-          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(starVerts), gl.STATIC_DRAW);
-          const morphArchBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, morphArchBuf);
-          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(archVerts), gl.STATIC_DRAW);
-          const morphUvBuf = gl.createBuffer();
-          gl.bindBuffer(gl.ARRAY_BUFFER, morphUvBuf);
-          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(uvVerts), gl.STATIC_DRAW);
-          const morphVertCount = uvVerts.length / 2;
+          const morphQuadBuf = gl.createBuffer();
+          gl.bindBuffer(gl.ARRAY_BUFFER, morphQuadBuf);
+          gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, -1, 1, 1, -1, 1]), gl.STATIC_DRAW);
+          const morphVertCount = 6;
 
           const allocDynBuf = (byteLen) => {
             const b = gl.createBuffer();
@@ -2326,6 +2474,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
 
           const elementsTex = uploadAtlas(elAtlas);
           const labelsTex = uploadAtlas(lblAtlas);
+          const archTex = uploadAtlas(archAtlas);
 
           let W = initW, H = initH, effDpr = 1;
           let tileSize = 44, archBaseScale = 148;
@@ -2521,9 +2670,10 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             gl.drawArrays(gl.POINTS, 0, 1);
 
             gl.useProgram(morphProg);
-            gl.bindBuffer(gl.ARRAY_BUFFER, morphStarBuf); gl.enableVertexAttribArray(loc.morph.aStarPos); gl.vertexAttribPointer(loc.morph.aStarPos, 2, gl.FLOAT, false, 0, 0);
-            gl.bindBuffer(gl.ARRAY_BUFFER, morphArchBuf); gl.enableVertexAttribArray(loc.morph.aArchPos); gl.vertexAttribPointer(loc.morph.aArchPos, 2, gl.FLOAT, false, 0, 0);
-            gl.bindBuffer(gl.ARRAY_BUFFER, morphUvBuf); gl.enableVertexAttribArray(loc.morph.aUV); gl.vertexAttribPointer(loc.morph.aUV, 2, gl.FLOAT, false, 0, 0);
+            gl.bindBuffer(gl.ARRAY_BUFFER, morphQuadBuf); gl.enableVertexAttribArray(loc.morph.aPos); gl.vertexAttribPointer(loc.morph.aPos, 2, gl.FLOAT, false, 0, 0);
+            gl.activeTexture(gl.TEXTURE0);
+            gl.bindTexture(gl.TEXTURE_2D, archTex);
+            gl.uniform1i(loc.morph.uArchTex, 0);
             gl.uniform2f(loc.morph.uRes, W, H);
             gl.uniform1f(loc.morph.uScale, archBaseScale);
             gl.uniform1f(loc.morph.uMorph, 0.5);
@@ -2531,9 +2681,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             gl.uniform1f(loc.morph.uAlpha, 0.0);
             gl.uniform1f(loc.morph.uBloomFill, 1.0);
             gl.uniform1f(loc.morph.uGlint, 0.0);
-            gl.uniform1f(loc.morph.uArchMix, 0.5);
             gl.uniform1f(loc.morph.uSheenPhase, 0.0);
-            gl.drawArrays(gl.TRIANGLES, 0, 3);
+            gl.drawArrays(gl.TRIANGLES, 0, 6);
 
             gl.flush();
             gl.clearColor(0.0, 0.0, 0.0, 0.0);
@@ -2770,28 +2919,25 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             }
 
             if (t >= 2.80 && !launchStarted && !hideLogo) {
-              const bloomFill = t >= 4.15 ? 1.0 : easeInOutSine((t - 2.80) / 0.52);
-              const fillIn = t >= 4.15 ? 1.0 : easeInOutSine((t - 2.80) / 0.46);
+              const bloomFill = t >= 4.25 ? 1.0 : easeInOutSine((t - 2.80) / 0.52);
+              const fillIn = t >= 4.25 ? 1.0 : easeInOutSine((t - 2.80) / 0.46);
               const starGlint = t >= 2.88 && t <= 3.30 ? Math.sin(((t - 2.88) / 0.42) * Math.PI) * 0.72 : 0.0;
-              const morph = t >= 4.15 ? 1.0 : (t >= 3.05 ? easeInOutSine((t - 3.05) / 1.10) : 0.0);
-              const archMix = t >= 4.10 ? 1.0 : (t >= 3.10 ? easeInOutSine((t - 3.10) / 1.00) : 0.0);
-              const morphGlint = t >= 3.05 && t <= 4.15 ? Math.sin(morph * Math.PI) * 0.32 : 0.0;
+              const morph = t >= 4.25 ? 1.0 : (t >= 3.05 ? easeInOutSine((t - 3.05) / 1.20) : 0.0);
+              const morphGlint = t >= 3.05 && t <= 4.25 ? Math.sin(morph * Math.PI) * 0.30 : 0.0;
               const glint = Math.max(starGlint, morphGlint);
 
               // Subtle idle breathing: scale 1.0 <-> 1.03 + periodic diagonal sheen sweep
-              const breathScale = t >= 4.15 ? (1.015 + 0.015 * Math.sin((t - 4.15) * 2.4)) : 1.0;
-              const sheenCycle = t >= 4.15 ? (((t - 4.15) % 2.2) / 1.3) : clamp01((t - 3.50) / 0.65);
+              const breathScale = t >= 4.25 ? (1.015 + 0.015 * Math.sin((t - 4.25) * 2.4)) : 1.0;
+              const sheenCycle = t >= 4.25 ? (((t - 4.25) % 2.2) / 1.3) : clamp01((t - 3.50) / 0.75);
               const sheen = sheenCycle <= 1.0 ? lerp(-1.5, 1.6, sheenCycle) : 2.6;
 
               gl.useProgram(morphProg);
-              const bindMorph = (buf, aLoc, size) => {
-                gl.bindBuffer(gl.ARRAY_BUFFER, buf);
-                gl.enableVertexAttribArray(aLoc);
-                gl.vertexAttribPointer(aLoc, size, gl.FLOAT, false, 0, 0);
-              };
-              bindMorph(morphStarBuf, loc.morph.aStarPos, 2);
-              bindMorph(morphArchBuf, loc.morph.aArchPos, 2);
-              bindMorph(morphUvBuf, loc.morph.aUV, 2);
+              gl.bindBuffer(gl.ARRAY_BUFFER, morphQuadBuf);
+              gl.enableVertexAttribArray(loc.morph.aPos);
+              gl.vertexAttribPointer(loc.morph.aPos, 2, gl.FLOAT, false, 0, 0);
+              gl.activeTexture(gl.TEXTURE0);
+              gl.bindTexture(gl.TEXTURE_2D, archTex);
+              gl.uniform1i(loc.morph.uArchTex, 0);
               gl.uniform2f(loc.morph.uRes, W, H);
               gl.uniform1f(loc.morph.uScale, archBaseScale * lerp(0.88, 1.0, fillIn) * breathScale);
               gl.uniform1f(loc.morph.uMorph, morph);
@@ -2799,18 +2945,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               gl.uniform1f(loc.morph.uAlpha, fillIn);
               gl.uniform1f(loc.morph.uBloomFill, bloomFill);
               gl.uniform1f(loc.morph.uGlint, glint);
-              gl.uniform1f(loc.morph.uArchMix, archMix);
               gl.uniform1f(loc.morph.uSheenPhase, sheen);
-              const useDepth = morph > 0.001 && morph < 0.999;
-              if (useDepth) {
-                gl.enable(gl.DEPTH_TEST);
-                gl.depthFunc(gl.LEQUAL);
-                gl.depthMask(true);
-              }
               gl.drawArrays(gl.TRIANGLES, 0, morphVertCount);
-              if (useDepth) {
-                gl.disable(gl.DEPTH_TEST);
-              }
             }
 
             if (hideLogo && !logoClearedNotified) {
@@ -3227,6 +3363,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               window.devicePixelRatio || 1,
               atlases.elAtlas,
               atlases.lblAtlas,
+              atlases.archAtlas,
               ELEMENTS,
               {
                 onReadyToLaunch: () => {
@@ -3265,7 +3402,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
                 '  const msg = ev.data;',
                 '  if (!msg) return;',
                 '  if (msg.type === "init") {',
-                '    renderer = createSplashRenderer(msg.canvas, msg.w, msg.h, msg.dpr, msg.elAtlas, msg.lblAtlas, msg.elements, {',
+                '    renderer = createSplashRenderer(msg.canvas, msg.w, msg.h, msg.dpr, msg.elAtlas, msg.lblAtlas, msg.archAtlas, msg.elements, {',
                 '      onReadyToLaunch: () => self.postMessage({ type: "readyToLaunch" }),',
                 '      onHoldTimeout: () => self.postMessage({ type: "holdTimeout" }),',
                 '      onLogoCleared: () => self.postMessage({ type: "logoCleared" }),',
@@ -3315,9 +3452,10 @@ def build_splash_snippet(is_preview: bool = False) -> str:
                   dpr: window.devicePixelRatio || 1,
                   elAtlas: atlases.elAtlas,
                   lblAtlas: atlases.lblAtlas,
+                  archAtlas: atlases.archAtlas,
                   elements: ELEMENTS,
                 },
-                [offscreen, atlases.elAtlas.data.buffer, atlases.lblAtlas.data.buffer]
+                [offscreen, atlases.elAtlas.data.buffer, atlases.lblAtlas.data.buffer, atlases.archAtlas.data.buffer]
               );
             } catch {
               startMainFallback();
@@ -3718,7 +3856,7 @@ def patch_harmony_cjs(code: str) -> str:
         "  process.chdir(home)\n"
         "  /*__agGpu120HzV1*/\n"
         "  try {\n"
-        "    for (const sw of ['enable-gpu-rasterization','enable-zero-copy','enable-accelerated-2d-canvas','ignore-gpu-blocklist','enable-smooth-scrolling']) {\n"
+        "    for (const sw of ['enable-gpu-rasterization','enable-oop-rasterization','enable-zero-copy','enable-accelerated-2d-canvas','ignore-gpu-blocklist','enable-smooth-scrolling']) {\n"
         "      try { app.commandLine.appendSwitch(sw) } catch {}\n"
         "    }\n"
         "  } catch {}\n"
