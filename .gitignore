@@ -1,6 +1,6 @@
 *.hap
 *.hap.tmp
-builds/
+HAP/
 *.tar.gz
 *.tgz
 *.deb

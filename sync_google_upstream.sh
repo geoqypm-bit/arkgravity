@@ -17,7 +17,7 @@ BASE_HAP="$(cd "$(dirname "$1")" && pwd)/$(basename "$1")"
 UPSTREAM_PKG="$(cd "$(dirname "$2")" && pwd)/$(basename "$2")"
 VERSION_NAME="$3"
 VERSION_CODE="$4"
-OUTPUT_HAP="${5:-${SCRIPT_DIR}/builds/ArkGravity_${VERSION_NAME}_ohos.hap}"
+OUTPUT_HAP="${5:-${SCRIPT_DIR}/HAP/ArkGravity_${VERSION_NAME}_ohos.hap}"
 
 for cmd in patchelf node python3 tar; do
   if ! command -v "$cmd" >/dev/null 2>&1; then
