@@ -2449,21 +2449,27 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             morphProg = makeProgram(
               'attribute vec2 aPos; uniform vec2 uRes; uniform float uScale; uniform vec2 uOffsetPx; varying vec2 vP;' +
               'void main() {' +
-              '  vP = aPos * 1.35;' +
+              '  vP = aPos * 1.38;' +
               '  vec2 clip = (vP * uScale + uOffsetPx) / (uRes * 0.5);' +
               '  gl_Position = vec4(clip.x, clip.y, 0.0, 1.0);' +
               '}',
               'precision highp float;' +
               'varying vec2 vP;' +
               'uniform float uMorph; uniform float uAlpha; uniform float uBloomFill; uniform float uGlint; uniform float uSheenPhase; uniform sampler2D uArchTex;' +
-              'float smin(float a, float b, float k) {' +
-              '  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);' +
-              '  return mix(b, a, h) - k * h * (1.0 - h);' +
+              'float star2D(vec2 p, float pExp, float radius) {' +
+              '  vec2 ap = abs(p) + vec2(0.0001);' +
+              '  return pow(pow(ap.x, pExp) + pow(ap.y, pExp), 1.0 / pExp) - radius;' +
               '}' +
-              'float sdCapsule(vec3 p, vec3 a, vec3 b, float r1, float r2) {' +
-              '  vec3 pa = p - a, ba = b - a;' +
-              '  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.0001), 0.0, 1.0);' +
-              '  return length(pa - ba * h) - mix(r1, r2, h);' +
+              'float domeZ(vec2 p, float peakH, float sigma2) {' +
+              '  return peakH * exp(-dot(p, p) / sigma2);' +
+              '}' +
+              'vec3 rotX(vec3 p, float a) {' +
+              '  float c = cos(a), s = sin(a);' +
+              '  return vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c);' +
+              '}' +
+              'vec3 rotY(vec3 p, float a) {' +
+              '  float c = cos(a), s = sin(a);' +
+              '  return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);' +
               '}' +
               'vec3 starColor(vec2 q) {' +
               '  vec3 gBlue = vec3(0.259, 0.522, 0.957); vec3 gRed = vec3(0.918, 0.263, 0.208);' +
@@ -2475,37 +2481,40 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  c = mix(c, gBlue, smoothstep(0.82, 0.0, length(q - vec2(0.58, 0.02))) * 0.78);' +
               '  return c;' +
               '}' +
-              'float sdTent(vec3 p, float peakY, float footX, float footY, float legZ, float yaw) {' +
-              '  float cy = cos(yaw), sy = sin(yaw);' +
-              '  vec3 q = vec3(p.x * cy + p.z * sy, p.y, -p.x * sy + p.z * cy);' +
-              '  vec3 apex = vec3(0.0, peakY, 0.0);' +
-              '  float rTop = mix(0.26, 0.19, smoothstep(0.0, 0.6, peakY));' +
-              '  float rBot = 0.088;' +
-              '  float d0 = sdCapsule(q, apex, vec3(-footX, footY,  legZ), rTop, rBot);' +
-              '  float d1 = sdCapsule(q, apex, vec3( footX, footY,  legZ), rTop, rBot);' +
-              '  float d2 = sdCapsule(q, apex, vec3(-footX, footY, -legZ), rTop, rBot);' +
-              '  float d3 = sdCapsule(q, apex, vec3( footX, footY, -legZ), rTop, rBot);' +
-              '  float dCore = length((q - vec3(0.0, peakY * 0.72, 0.0)) * vec3(1.0, 1.15, 1.0)) - rTop * 1.18;' +
-              '  float d = smin(smin(d0, d1, 0.28), smin(d2, d3, 0.28), 0.28);' +
-              '  return smin(d, dCore, 0.22);' +
+              'float sdMembrane(vec3 q, float pExp, float peakH, float sigma2, float thick, float spin, float xScale, float yScale) {' +
+              '  float cs = cos(spin), sn = sin(spin);' +
+              '  vec2 r = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);' +
+              '  vec2 p2 = vec2(r.x / xScale, r.y / yScale);' +
+              '  float d2 = star2D(p2, pExp, 0.96);' +
+              '  float zSurf = domeZ(p2, peakH, sigma2);' +
+              '  float localThick = thick * mix(1.0, 0.58, clamp(length(p2), 0.0, 1.0));' +
+              '  float dz = abs(q.z - zSurf) - localThick;' +
+              '  vec2 w = vec2(d2 * 0.72, dz);' +
+              '  return length(max(w, 0.0)) + min(max(w.x, w.y), 0.0) - 0.012;' +
               '}' +
-              'vec3 tentGrad(vec3 p, float peakY, float footX, float footY, float legZ, float yaw) {' +
-              '  vec2 e = vec2(0.01, 0.0);' +
+              'vec3 membraneGrad(vec3 p, float pExp, float peakH, float sigma2, float thick, float spin, float xScale, float yScale) {' +
+              '  vec2 e = vec2(0.008, 0.0);' +
               '  return normalize(vec3(' +
-              '    sdTent(p + e.xyy, peakY, footX, footY, legZ, yaw) - sdTent(p - e.xyy, peakY, footX, footY, legZ, yaw),' +
-              '    sdTent(p + e.yxy, peakY, footX, footY, legZ, yaw) - sdTent(p - e.yxy, peakY, footX, footY, legZ, yaw),' +
-              '    sdTent(p + e.yyx, peakY, footX, footY, legZ, yaw) - sdTent(p - e.yyx, peakY, footX, footY, legZ, yaw)' +
+              '    sdMembrane(p + e.xyy, pExp, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.xyy, pExp, peakH, sigma2, thick, spin, xScale, yScale),' +
+              '    sdMembrane(p + e.yxy, pExp, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.yxy, pExp, peakH, sigma2, thick, spin, xScale, yScale),' +
+              '    sdMembrane(p + e.yyx, pExp, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.yyx, pExp, peakH, sigma2, thick, spin, xScale, yScale)' +
               '  ));' +
               '}' +
-              'vec3 tentColor(vec3 p, float peakY) {' +
-              '  vec3 gBlue = vec3(0.11, 0.49, 0.99); vec3 gCyan = vec3(0.08, 0.68, 0.98);' +
-              '  vec3 gYel = vec3(0.99, 0.80, 0.04); vec3 gOrg = vec3(0.98, 0.46, 0.08); vec3 gRed = vec3(0.94, 0.24, 0.16);' +
-              '  float h = clamp((p.y + 0.56) / max(0.35, peakY + 0.56), 0.0, 1.0);' +
-              '  vec3 c = mix(gBlue, gCyan, smoothstep(0.12, 0.58, h));' +
-              '  c = mix(c, gYel, smoothstep(0.55, 0.78, h));' +
-              '  c = mix(c, gOrg, smoothstep(0.73, 0.90, h));' +
-              '  c = mix(c, gRed, smoothstep(0.84, 1.0, h));' +
-              '  return c;' +
+              'vec3 archColor(vec3 hp, float peakH) {' +
+              '  vec3 gDeepBlue = vec3(0.043, 0.490, 1.000);' +
+              '  vec3 gMidBlue = vec3(0.118, 0.533, 1.000);' +
+              '  vec3 gRoyal = vec3(0.184, 0.420, 0.965);' +
+              '  vec3 gGreenGold = vec3(0.28, 0.78, 0.44);' +
+              '  vec3 gOrange = vec3(1.00, 0.56, 0.08);' +
+              '  vec3 gRed = vec3(0.96, 0.25, 0.16);' +
+              '  float hNorm = clamp(hp.z / max(peakH, 0.001), 0.0, 1.0);' +
+              '  vec3 body = mix(gDeepBlue, gMidBlue, smoothstep(-0.7, 0.7, hp.x));' +
+              '  body = mix(body, gRoyal, smoothstep(0.0, 0.85, hp.x) * 0.45);' +
+              '  float crown = smoothstep(0.56, 0.96, hNorm);' +
+              '  float shift = clamp((hNorm - 0.54) / 0.46 - hp.x * 0.35, 0.0, 1.0);' +
+              '  vec3 warm = mix(gGreenGold, gOrange, smoothstep(0.15, 0.58, shift));' +
+              '  warm = mix(warm, gRed, smoothstep(0.55, 0.96, shift));' +
+              '  return mix(body, warm, crown);' +
               '}' +
               'void main() {' +
               '  if (uAlpha <= 0.005) discard;' +
@@ -2523,51 +2532,58 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '    gl_FragColor = vec4(c * a, a);' +
               '    return;' +
               '  }' +
-              '  float starD = pow(pow(abs(vP.x), 0.56) + pow(abs(vP.y), 0.56), 1.0 / 0.56) - 0.96;' +
-              '  float starA = 1.0 - smoothstep(-0.014, 0.014, starD);' +
-              '  vec3 starC = starColor(vP) + vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.65;' +
               '  if (m <= 0.001) {' +
+              '    float starD = star2D(vP, 0.56, 0.96);' +
+              '    float starA = 1.0 - smoothstep(-0.014, 0.014, starD);' +
               '    float a = starA * uAlpha * bloomMask;' +
               '    if (a <= 0.004) discard;' +
+              '    vec3 starC = starColor(vP) + vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.65;' +
               '    gl_FragColor = vec4(starC * a, a);' +
               '    return;' +
               '  }' +
-              '  float rise = smoothstep(0.0, 0.34, m);' +
-              '  float fuse = smoothstep(0.56, 0.88, m);' +
-              '  float peakY = mix(0.20, 0.58, rise) - 0.03 * fuse;' +
-              '  float footX = mix(0.56, 0.66, rise) + 0.14 * fuse;' +
-              '  float footY = mix(-0.18, -0.56, rise) - 0.16 * fuse;' +
-              '  float legZ = 0.50 * sin(clamp(m / 0.88, 0.0, 1.0) * 3.14159265);' +
-              '  float yaw = 0.24 * sin(clamp(m / 0.86, 0.0, 1.0) * 3.14159265);' +
-              '  vec3 ro = vec3(vP.x, vP.y - 0.06 * rise + 0.06 * fuse, 2.8);' +
-              '  vec3 rd = vec3(0.0, 0.0, -1.0);' +
+              '  float rise = smoothstep(0.0, 0.55, m);' +
+              '  float settle = smoothstep(0.55, 0.90, m);' +
+              '  float pExp = mix(0.56, 0.62, smoothstep(0.0, 0.65, m));' +
+              '  float peakH = mix(0.0, 1.12, rise) - 0.04 * settle;' +
+              '  float sigma2 = mix(0.52, 0.34, rise);' +
+              '  float thick = mix(0.032, 0.082, smoothstep(0.05, 0.45, m));' +
+              '  float spin = 0.78539816 * smoothstep(0.04, 0.44, m);' +
+              '  float xScale = mix(1.0, 0.86, smoothstep(0.45, 0.90, m));' +
+              '  float yScale = mix(1.0, 0.14, smoothstep(0.48, 0.88, m));' +
+              '  float pitch = 1.52 * smoothstep(0.06, 0.64, m);' +
+              '  float yaw = 0.26 * sin(clamp((m - 0.08) / 0.78, 0.0, 1.0) * 3.14159265);' +
+              '  vec3 ro = vec3(vP.x, vP.y + 0.28 * smoothstep(0.10, 0.65, m), 3.4);' +
+              '  vec3 rd = normalize(vec3(vP.x * 0.10, vP.y * 0.10, -1.0));' +
+              '  ro = rotY(rotX(ro, -pitch), yaw);' +
+              '  rd = rotY(rotX(rd, -pitch), yaw);' +
               '  float tHit = 0.0; float hit = 0.0;' +
-              '  for (int i = 0; i < 28; i++) {' +
+              '  for (int i = 0; i < 36; i++) {' +
               '    vec3 rp = ro + rd * tHit;' +
-              '    float d = sdTent(rp, peakY, footX, footY, legZ, yaw);' +
-              '    if (d < 0.008) { hit = 1.0; break; }' +
-              '    tHit += max(d, 0.02);' +
-              '    if (tHit > 5.4) break;' +
+              '    float d = sdMembrane(rp, pExp, peakH, sigma2, thick, spin, xScale, yScale);' +
+              '    if (d < 0.006) { hit = 1.0; break; }' +
+              '    tHit += max(d * 0.72, 0.012);' +
+              '    if (tHit > 6.4) break;' +
               '  }' +
-              '  vec4 tentOut = vec4(0.0);' +
+              '  vec4 outCol = vec4(0.0);' +
               '  if (hit > 0.5) {' +
               '    vec3 hp = ro + rd * tHit;' +
-              '    vec3 N = tentGrad(hp, peakY, footX, footY, legZ, yaw);' +
-              '    vec3 L = normalize(vec3(-0.35, 0.58, 0.74));' +
-              '    vec3 H = normalize(L + vec3(0.0, 0.0, 1.0));' +
-              '    float diff = 0.74 + 0.30 * clamp(dot(N, L), 0.0, 1.0);' +
-              '    float spec = pow(max(dot(N, H), 0.0), 26.0) * 0.22;' +
-              '    float rim = pow(1.0 - clamp(abs(N.z), 0.0, 1.0), 2.4) * 0.14;' +
-              '    vec3 tc = tentColor(hp, peakY) * diff + vec3(0.95, 0.98, 1.0) * spec + vec3(0.32, 0.68, 1.0) * rim;' +
-              '    tentOut = vec4(tc, 1.0);' +
+              '    vec3 N = membraneGrad(hp, pExp, peakH, sigma2, thick, spin, xScale, yScale);' +
+              '    vec3 L = normalize(vec3(-0.30, 0.52, 0.80));' +
+              '    float hNorm = clamp(hp.z / max(peakH, 0.001), 0.0, 1.0);' +
+              '    float diff = 0.80 + 0.20 * clamp(dot(N, L), 0.0, 1.0);' +
+              '    float ao = 0.86 + 0.14 * smoothstep(0.0, 0.5, hNorm);' +
+              '    float cs = cos(spin), sn = sin(spin);' +
+              '    vec2 hpR = vec2(hp.x * cs - hp.y * sn, hp.x * sn + hp.y * cs);' +
+              '    vec2 p2 = vec2(hpR.x / xScale, hpR.y / yScale);' +
+              '    float colMix = smoothstep(0.08, 0.42, m);' +
+              '    vec3 baseCol = mix(starColor(p2), archColor(hp, peakH), colMix);' +
+              '    outCol = vec4(baseCol * diff * ao, 1.0);' +
               '  }' +
-              '  float wStar = 1.0 - smoothstep(0.02, 0.20, m);' +
-              '  float wArch = smoothstep(0.76, 0.96, m);' +
-              '  vec4 outCol = mix(tentOut, vec4(starC, starA), wStar);' +
+              '  float wArch = smoothstep(0.84, 0.97, m);' +
               '  outCol = mix(outCol, archTex, wArch);' +
               '  float diag = vP.x * 0.7 + vP.y * 0.7;' +
-              '  outCol.rgb += vec3(1.0, 0.98, 0.94) * exp(-pow(diag - uSheenPhase, 2.0) * 16.0) * 0.12;' +
-              '  outCol.rgb += vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.45;' +
+              '  outCol.rgb += vec3(1.0, 0.98, 0.94) * exp(-pow(diag - uSheenPhase, 2.0) * 16.0) * 0.10;' +
+              '  outCol.rgb += vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.42;' +
               '  float finalA = outCol.a * uAlpha * bloomMask;' +
               '  if (finalA <= 0.004) discard;' +
               '  gl_FragColor = vec4(outCol.rgb * finalA, finalA);' +

@@ -4,8 +4,9 @@
 
 ## 本版更新内容
 
-- **2043014 视觉层级、无缝顶栏、120fps 交互粒子、去 Claude 残留配色与全盘权限补充**：
-  - **全盘权限 (`manual_settings` ACL)**：在 `repack_hap.js` 中新增 `ohos.permission.ACCESS_USER_FULL_DISK`（API 22+ `manual_settings`，对应鸿蒙 PC 系统设置中的「允许访问全盘文件」开关）与 `ohos.permission.FILE_ACCESS_PERSIST`（共 20 项权限），同步更新 `ark-ohos-bridge.cjs` 的设置引导文案。
+- **2043014 视觉层级、无缝顶栏、120fps 交互粒子、连续 3D 曲面膜开屏、去 Claude 残留配色与全盘权限补充**：
+  - **开屏动画重写为连续 3D 曲面膜 (`sdMembrane`)**：移除此前 4 根粗胶囊 `sdTent` 与 `wStar` 双重曝光交叉淡化，改为单表面超椭圆星形曲面膜在 3D 空间内连续抬升、旋转 45°、俯仰立起、前后双脚自然闭合，并采用柔和哑光光照与顶部彩虹冠渐层（零重影、零畸变，收尾无缝切换至官方 `Path2D(agPath)` A 标）。
+  - **全盘权限 (`manual_settings` ACL)**：在 `repack_hap.js` 中新增 `ohos.permission.ACCESS_USER_FULL_DISK`（API 22+ `manual_settings`，对应鸿蒙 PC 系统设置中的「允许访问全盘文件」开关）与 `ohos.permission.FILE_ACCESS_PERSIST`（去重后总计 **19 项权限**），同步更新 `ark-ohos-bridge.cjs` 的设置引导文案。
   - **无缝顶栏与中间层 120fps 交互粒子**：将 `#ag-ambient-stage` 移至 `document.body` 首子节点（`z-index: 0`，移除 `mix-blend-mode: screen`），`#root` 提升为 `z-index: 1`，使前景正文、卡片与对话框严格浮于粒子层之上；顶栏改为透明融合（首页浮动、对话页柔和渐变过渡）；原鼠标光晕升级为轻量零 `shadowBlur` 的 2D Canvas 120fps 交互粒子与连线尾迹（自动在隐藏标签页或内嵌浏览器孔洞时暂停 `requestAnimationFrame`）。
   - **清理 Claude 橙色残留 & 精调压缩图标与上下文阈值**：将 `编排 •` 按钮、`Gemini Neon` 轨道图标、压缩按钮默认强调色及热力条高亮从 `#d97757` / `#e08261` 统一改为 AGY 蓝（`#60A5FA` / `#4285F4`）；拉大压缩按钮上下箭头与中间横线的间距并收敛悬停位移，避免与 Claude 图标混淆；上下文预警阈值统一调整为 **80–90% 黄橙色（`#fbbf24` / `#f59e0b`）、90–100% 红色（`#f87171` / `#ef4444`）**。
 - **2043013 终极打磨：1:1 逆序 3D 光线步进开屏、像素级官方 A 标、120fps 动态极光鼠标追光、OOP 光栅化与启动自动鉴权**：
