@@ -544,7 +544,7 @@ const __agMountAmbientStage = () => {{
     [34, 211, 238],   // #22D3EE Cyan
     [167, 139, 250],  // #A78BFA Violet
   ];
-  const AMBIENT_COUNT = 72;
+  const AMBIENT_COUNT = 82;
   const TRAIL_POOL_SIZE = 28;
   const CONNECT_DIST = 145;
   const CONNECT_DIST_SQ = CONNECT_DIST * CONNECT_DIST;
@@ -573,8 +573,8 @@ const __agMountAmbientStage = () => {{
       y: Math.random(),
       vx: (Math.random() - 0.5) * 0.018,
       vy: (Math.random() - 0.5) * 0.018,
-      r: 1.0 + Math.random() * 1.45,
-      baseAlpha: 0.22 + Math.random() * 0.30,
+      r: 1.15 + Math.random() * 1.65,
+      baseAlpha: 0.34 + Math.random() * 0.34,
       phase: Math.random() * Math.PI * 2,
       phaseSpeed: 0.8 + Math.random() * 1.3,
       rgb: c[0] + ',' + c[1] + ',' + c[2],
@@ -673,7 +673,7 @@ const __agMountAmbientStage = () => {{
         }}
         if (dSq < CONNECT_DIST_SQ) {{
           const d = Math.sqrt(dSq);
-          const lineAlpha = (1 - d / CONNECT_DIST) * 0.22;
+          const lineAlpha = (1 - d / CONNECT_DIST) * 0.34;
           ctx.strokeStyle = 'rgba(' + p.rgb + ',' + lineAlpha.toFixed(3) + ')';
           ctx.beginPath();
           ctx.moveTo(p.x, p.y);
@@ -709,7 +709,7 @@ const __agMountAmbientStage = () => {{
       t.vx *= 0.96;
       t.vy *= 0.96;
       const k = t.life / t.maxLife;
-      const a = k * k * 0.62;
+      const a = k * k * 0.78;
       ctx.fillStyle = 'rgba(' + t.rgb + ',' + a.toFixed(3) + ')';
       ctx.beginPath();
       ctx.arc(t.x, t.y, t.r * (0.45 + 0.55 * k), 0, Math.PI * 2);
@@ -1942,9 +1942,16 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:is([data-ag-
 
 /* Keep inner home & conversation wrappers transparent so middle-layer #ag-ambient-stage shines through */
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-home,
-html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] [data-testid="conversation-view"] {
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] [data-testid="conversation-view"],
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] [data-testid="sidebar-split"],
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] [data-testid="aux-pane-split"],
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-inset-shell,
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] main.bg-background,
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:not([data-has-browser-hole="true"]) > div:not([role="dialog"]):not([role="menu"]),
+html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .agy-sheet:not([data-has-browser-hole="true"]) .bg-background:not(.surface-composer-card):not([role="dialog"]):not([role="menu"]):not([role="listbox"]):not(.ag-cs-home-panel) {
   background: transparent !important;
   background-color: transparent !important;
+  background-image: none !important;
 }
 
 /* === Seamless Top Navigation Bar === */
@@ -2007,8 +2014,9 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] .ag-cs-home-panel:hover
   overflow: hidden;
   contain: strict;
   background:
-    radial-gradient(ellipse 74% 50% at 54% -6%, rgba(66, 133, 244, 0.14) 0%, rgba(99, 102, 241, 0.05) 42%, transparent 74%),
-    radial-gradient(circle 540px at 92% 94%, rgba(34, 211, 238, 0.08) 0%, transparent 66%);
+    radial-gradient(ellipse 74% 50% at 54% -6%, rgba(66, 133, 244, 0.18) 0%, rgba(99, 102, 241, 0.06) 42%, transparent 74%),
+    radial-gradient(circle 540px at 92% 94%, rgba(34, 211, 238, 0.11) 0%, transparent 66%),
+    radial-gradient(circle 520px at 6% 88%, rgba(139, 92, 246, 0.08) 0%, transparent 64%);
 }
 body[data-has-browser-hole="true"] #ag-ambient-stage {
   display: none !important;
@@ -2486,7 +2494,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  vec2 r = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);' +
               '  vec2 p2 = vec2(r.x / xScale, r.y / yScale);' +
               '  float d2 = star2D(p2, pExp, 0.96);' +
-              '  float zSurf = domeZ(p2, peakH, sigma2);' +
+              '  float zSurf = domeZ(p2, peakH, sigma2) - 0.50 * peakH;' +
               '  float localThick = thick * mix(1.0, 0.58, clamp(length(p2), 0.0, 1.0));' +
               '  float dz = abs(q.z - zSurf) - localThick;' +
               '  vec2 w = vec2(d2 * 0.72, dz);' +
@@ -2507,7 +2515,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  vec3 gGreenGold = vec3(0.28, 0.78, 0.44);' +
               '  vec3 gOrange = vec3(1.00, 0.56, 0.08);' +
               '  vec3 gRed = vec3(0.96, 0.25, 0.16);' +
-              '  float hNorm = clamp(hp.z / max(peakH, 0.001), 0.0, 1.0);' +
+              '  float hNorm = clamp((hp.z + 0.50 * peakH) / max(peakH, 0.001), 0.0, 1.0);' +
               '  vec3 body = mix(gDeepBlue, gMidBlue, smoothstep(-0.7, 0.7, hp.x));' +
               '  body = mix(body, gRoyal, smoothstep(0.0, 0.85, hp.x) * 0.45);' +
               '  float crown = smoothstep(0.56, 0.96, hNorm);' +
@@ -2549,19 +2557,19 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  float thick = mix(0.032, 0.082, smoothstep(0.05, 0.45, m));' +
               '  float spin = 0.78539816 * smoothstep(0.04, 0.44, m);' +
               '  float xScale = mix(1.0, 0.86, smoothstep(0.45, 0.90, m));' +
-              '  float yScale = mix(1.0, 0.14, smoothstep(0.48, 0.88, m));' +
+              '  float yScale = mix(1.0, 0.22, smoothstep(0.46, 0.88, m));' +
               '  float pitch = 1.52 * smoothstep(0.06, 0.64, m);' +
               '  float yaw = 0.26 * sin(clamp((m - 0.08) / 0.78, 0.0, 1.0) * 3.14159265);' +
-              '  vec3 ro = vec3(vP.x, vP.y + 0.28 * smoothstep(0.10, 0.65, m), 3.4);' +
+              '  vec3 ro = vec3(vP.x, vP.y, 3.4);' +
               '  vec3 rd = normalize(vec3(vP.x * 0.10, vP.y * 0.10, -1.0));' +
-              '  ro = rotY(rotX(ro, -pitch), yaw);' +
-              '  rd = rotY(rotX(rd, -pitch), yaw);' +
+              '  ro = rotY(rotX(ro, pitch), yaw);' +
+              '  rd = rotY(rotX(rd, pitch), yaw);' +
               '  float tHit = 0.0; float hit = 0.0;' +
-              '  for (int i = 0; i < 36; i++) {' +
+              '  for (int i = 0; i < 64; i++) {' +
               '    vec3 rp = ro + rd * tHit;' +
               '    float d = sdMembrane(rp, pExp, peakH, sigma2, thick, spin, xScale, yScale);' +
-              '    if (d < 0.006) { hit = 1.0; break; }' +
-              '    tHit += max(d * 0.72, 0.012);' +
+              '    if (d < 0.007) { hit = 1.0; break; }' +
+              '    tHit += max(d * 0.45 * min(xScale, yScale), 0.008);' +
               '    if (tHit > 6.4) break;' +
               '  }' +
               '  vec4 outCol = vec4(0.0);' +
@@ -2569,7 +2577,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '    vec3 hp = ro + rd * tHit;' +
               '    vec3 N = membraneGrad(hp, pExp, peakH, sigma2, thick, spin, xScale, yScale);' +
               '    vec3 L = normalize(vec3(-0.30, 0.52, 0.80));' +
-              '    float hNorm = clamp(hp.z / max(peakH, 0.001), 0.0, 1.0);' +
+              '    float hNorm = clamp((hp.z + 0.50 * peakH) / max(peakH, 0.001), 0.0, 1.0);' +
               '    float diff = 0.80 + 0.20 * clamp(dot(N, L), 0.0, 1.0);' +
               '    float ao = 0.86 + 0.14 * smoothstep(0.0, 0.5, hNorm);' +
               '    float cs = cos(spin), sn = sin(spin);' +

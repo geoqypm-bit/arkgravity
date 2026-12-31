@@ -4,6 +4,9 @@
 
 ## 本版更新内容
 
+- **2043015 修复 `sdMembrane` 倒置与中段消失帧、透出中间层 120fps 粒子画布**：
+  - 修复开屏 `morphProg` 中 `rotX(-pitch)` 导致的倒置（改为 `rotX(+pitch)` 并对穹顶 `z` 坐标垂直居中），同时将 `yScale` 下限抬高至 `0.22`、改用 **64 步 Lipschitz 安全步进**（`0.45 * min(xScale, yScale)`），并通过 CPU 逐帧射线校验确认红顶黄肩蓝脚朝上且无消失帧。
+  - 放通 `.bg-background` / `main.bg-background` / `[data-testid="sidebar-split"]` / `[data-testid="aux-pane-split"]` / `.agy-inset-shell` 等中间层宿主容器为透明（保留侧栏、输入框、气泡、统计卡片与弹窗不透明），使 `#ag-ambient-stage` 中间层 120fps 粒子画布在首页与对话页完整透出；同步提升粒子亮度与连线清晰度（82 颗粒子、连线 alpha `0.34`、尾迹 alpha `0.78`）。
 - **2043014 视觉层级、无缝顶栏、120fps 交互粒子、连续 3D 曲面膜开屏、去 Claude 残留配色与全盘权限补充**：
   - **开屏动画重写为连续 3D 曲面膜 (`sdMembrane`)**：移除此前 4 根粗胶囊 `sdTent` 与 `wStar` 双重曝光交叉淡化，改为单表面超椭圆星形曲面膜在 3D 空间内连续抬升、旋转 45°、俯仰立起、前后双脚自然闭合，并采用柔和哑光光照与顶部彩虹冠渐层（零重影、零畸变，收尾无缝切换至官方 `Path2D(agPath)` A 标）。
   - **全盘权限 (`manual_settings` ACL)**：在 `repack_hap.js` 中新增 `ohos.permission.ACCESS_USER_FULL_DISK`（API 22+ `manual_settings`，对应鸿蒙 PC 系统设置中的「允许访问全盘文件」开关）与 `ohos.permission.FILE_ACCESS_PERSIST`（去重后总计 **19 项权限**），同步更新 `ark-ohos-bridge.cjs` 的设置引导文案。
