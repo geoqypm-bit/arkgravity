@@ -51,7 +51,7 @@ export NODE_OPTIONS="${NODE_OPTIONS:---jitless}"
 export AG_PLUS_REPO="${AG_PLUS_REPO:-geoqypm-bit/arkgravity}"
 export AG_PLUS_VERSION="$VERSION_NAME"
 
-TMP_BUILD="$(mktemp -d "${TMPDIR:-/tmp}/ag-ohos-orbit.XXXXXX")"
+TMP_BUILD="$(mktemp -d "${TMPDIR:-/tmp}/arkgravity-build.XXXXXX")"
 trap 'rm -rf "$TMP_BUILD"' EXIT
 
 echo "[1/4] Extracting base files from $INPUT_HAP ..."

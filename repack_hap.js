@@ -1108,6 +1108,7 @@ function main() {
     const newHubCrc = crc32(newHubBuf);
     console.log(`Rebuilt hub.zip: ${origHubBuf.length} -> ${newHubBuf.length} bytes (${newHubEntries} entries)`);
 
+    fs.mkdirSync(path.dirname(outputHap), { recursive: true });
     outFd = fs.openSync(tmpHap, 'w');
     const cdChunks = [];
     const copyBuf = Buffer.allocUnsafe(COPY_CHUNK);

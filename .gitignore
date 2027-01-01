@@ -11,3 +11,17 @@ __pycache__/
 tmp/
 native/ark-cua.bin
 native/ark_cua_napi.node
+tools/splash-bake/in/
+tools/splash-bake/out/
+
+# HarmonyOS signing certificates, keys & local secrets
+*.p12
+*.p7b
+*.cer
+*.csr
+*.pem
+*.key
+*.jks
+*.keystore
+.env
+.env.*

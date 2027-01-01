@@ -1606,7 +1606,7 @@ def build_brand_relabel_js() -> str:
 
 
 def build_update_checker_js(repo: str, current_version: str) -> str:
-    """Build non-blocking GitHub Releases update checker widget for Antigravity HMPC Plus."""
+    """Build non-blocking GitHub Releases update checker widget for ArkGravity."""
     repo_json = _to_json(repo)
     ver_json = _to_json(current_version)
     return f"""
@@ -1626,7 +1626,7 @@ def build_update_checker_js(repo: str, current_version: str) -> str:
   function parsePlusVersion(raw) {{
     const cleaned = String(raw || '').trim().replace(/^v/i, '');
     if (!cleaned) return null;
-    const match = cleaned.match(/^(\\d+(?:\\.\\d+)*)(?:-plus\\.(\\d+))?/i);
+    const match = cleaned.match(/^(\\d+(?:\\.\\d+)*)(?:-(?:patch\\.?|plus\\.)(\\d+))?/i);
     if (!match) return null;
     const nums = match[1].split('.').map((n) => parseInt(n, 10) || 0);
     const plus = match[2] !== undefined ? parseInt(match[2], 10) : 0;
@@ -1668,8 +1668,8 @@ def build_update_checker_js(repo: str, current_version: str) -> str:
     style.textContent = `
       #ag-update-pill {{
         position: fixed;
-        left: 14px;
-        bottom: 52px;
+        right: 16px;
+        bottom: 16px;
         z-index: 9999;
         display: flex;
         align-items: center;

@@ -127,6 +127,7 @@ node --check "$BUILD_DIR/paths.js"
 node --check "$BUILD_DIR/harmony.cjs"
 node --check "$BUILD_DIR/ag-claude-studio.js"
 
+mkdir -p "$(dirname "$OUTPUT_HAP")"
 echo "[5/5] Repacking $OUTPUT_HAP ..."
 node "$SCRIPT_DIR/repack_hap.js" \
   --input "$BASE_HAP" \
