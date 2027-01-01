@@ -1544,30 +1544,23 @@ def build_brand_relabel_js() -> str:
 
   function upgradeHomeGreetingLogo() {
     try {
-      const marks = document.querySelectorAll('[data-testid="home-greeting"] .home-greeting-mark');
-      for (const mark of marks) {
-        if (mark.getAttribute('data-ag-official-logo') === '1') continue;
-        mark.setAttribute('data-ag-official-logo', '1');
-        mark.style.webkitMaskImage = 'none';
-        mark.style.maskImage = 'none';
-        mark.style.background = 'transparent';
-        mark.style.backgroundImage = 'none';
-        mark.style.color = 'inherit';
-        mark.innerHTML =
-          '<svg viewBox="0 0 180 180" width="24" height="24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;width:100%;height:100%;overflow:visible;">' +
-          '<defs>' +
-          '<clipPath id="ag-hm-clip"><path d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z"/></clipPath>' +
-          '<linearGradient id="ag-hm-base" x1="18%" y1="90%" x2="82%" y2="12%"><stop offset="0%" stop-color="#3b82f6"/><stop offset="50%" stop-color="#2563eb"/><stop offset="100%" stop-color="#3b82f6"/></linearGradient>' +
-          '<radialGradient id="ag-hm-grn" cx="35%" cy="42%" r="34%"><stop offset="0%" stop-color="rgba(52,168,83,0.92)"/><stop offset="100%" stop-color="rgba(52,168,83,0)"/></radialGradient>' +
-          '<radialGradient id="ag-hm-yel" cx="44%" cy="16%" r="36%"><stop offset="0%" stop-color="rgba(251,188,5,1)"/><stop offset="100%" stop-color="rgba(251,188,5,0)"/></radialGradient>' +
-          '<radialGradient id="ag-hm-red" cx="62%" cy="16%" r="42%"><stop offset="0%" stop-color="rgba(234,67,53,1)"/><stop offset="100%" stop-color="rgba(234,67,53,0)"/></radialGradient>' +
-          '</defs>' +
-          '<g clip-path="url(#ag-hm-clip)">' +
-          '<rect width="180" height="180" fill="url(#ag-hm-base)"/>' +
-          '<rect width="180" height="180" fill="url(#ag-hm-grn)"/>' +
-          '<rect width="180" height="180" fill="url(#ag-hm-yel)"/>' +
-          '<rect width="180" height="180" fill="url(#ag-hm-red)"/>' +
-          '</g></svg>';
+      const greetings = document.querySelectorAll('[data-testid="home-greeting"]');
+      for (const greeting of greetings) {
+        const nativeMarks = greeting.querySelectorAll('.home-greeting-mark');
+        for (const mark of nativeMarks) {
+          mark.style.setProperty('display', 'none', 'important');
+        }
+        if (!greeting.querySelector('img.ag-official-home-logo')) {
+          const img = document.createElement('img');
+          img.className = 'ag-official-home-logo';
+          img.src = './ark-agy-logo.png';
+          img.alt = 'ArkGravity';
+          img.width = 26;
+          img.height = 26;
+          img.decoding = 'async';
+          img.draggable = false;
+          greeting.insertBefore(img, greeting.firstChild);
+        }
       }
     } catch {}
   }
@@ -2048,15 +2041,20 @@ html[data-ag-cs-style] [data-testid="conversation-row-sidebar"]:hover,
 html[data-ag-cs-style] button[data-testid="project-header"]:hover {
   background: color-mix(in srgb, var(--foreground, #ffffff) 7%, transparent) !important;
 }
-/* Official multi-color Home AGY mark: never override with monochrome currentColor */
-html[data-ag-cs-style] [data-testid="home-greeting"] .home-greeting-mark[data-ag-official-logo="1"] {
-  -webkit-mask-image: none !important;
-  mask-image: none !important;
-  background: transparent !important;
-  width: 24px !important;
-  height: 24px !important;
-  min-width: 24px !important;
-  min-height: 24px !important;
+/* Official multi-color Home AGY PNG logo */
+html[data-ag-cs-style] [data-testid="home-greeting"] img.ag-official-home-logo {
+  display: block !important;
+  width: 26px !important;
+  height: 26px !important;
+  min-width: 26px !important;
+  min-height: 26px !important;
+  object-fit: contain !important;
+  flex-shrink: 0 !important;
+  pointer-events: none !important;
+  user-select: none !important;
+}
+html[data-ag-cs-style] [data-testid="home-greeting"]:has(img.ag-official-home-logo) .home-greeting-mark {
+  display: none !important;
 }
 
 /* Keep inner home & conversation wrappers transparent so middle-layer #ag-ambient-stage shines through */
@@ -2230,6 +2228,17 @@ def build_splash_snippet(is_preview: bool = False) -> str:
         will-change: opacity, transform;
         pointer-events: none;
       }
+      .ag-sp-morph-canvas {
+        position: fixed;
+        inset: 0;
+        width: 100%;
+        height: 100%;
+        display: block;
+        z-index: 1;
+        transform: translate3d(0, 0, 0);
+        will-change: opacity, transform;
+        pointer-events: none;
+      }
       #ag-shared-hero {
         position: fixed;
         left: 0;
@@ -2281,6 +2290,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
 
         // Real Antigravity A-logo anchor priority list
         const LANDING_SELECTORS = [
+          '[data-testid="home-greeting"] img.ag-official-home-logo',
           '[data-testid="home-greeting"] .home-greeting-mark svg',
           '[data-testid="home-greeting"] .home-greeting-mark',
           '[data-testid="app-icon-new-conversation-button"] svg',
@@ -3081,6 +3091,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           let launchStarted = false;
           let launchTime = 0;
           let hideLogo = false;
+          let videoMorphActive = false;
           let logoClearedNotified = false;
           let readyNotified = false;
           let timeoutNotified = false;
@@ -3302,7 +3313,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
             }
 
-            if (t >= 2.80 && !launchStarted && !hideLogo) {
+            if (t >= 2.80 && !launchStarted && !hideLogo && !videoMorphActive) {
               const bloomFill = t >= 4.45 ? 1.0 : easeInOutSine((t - 2.80) / 0.52);
               const fillIn = t >= 4.45 ? 1.0 : easeInOutSine((t - 2.80) / 0.46);
               const starGlint = t >= 2.88 && t <= 3.26 ? Math.sin(((t - 2.88) / 0.38) * Math.PI) * 0.72 : 0.0;
@@ -3352,6 +3363,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             converge: () => { if (!converging && !launchStarted) { converging = true; convergeStartTime = t; } },
             launch: () => { if (!launchStarted) { launchStarted = true; launchTime = t; } },
             clearLogo: () => { hideLogo = true; },
+            setVideoMorph: (active) => { videoMorphActive = Boolean(active); },
             dispose: () => {
               if (disposed) return;
               disposed = true;
@@ -3392,6 +3404,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
         overlay.setAttribute('aria-label', 'ArkGravity Splash');
         overlay.innerHTML = [
           '<canvas class="ag-sp-canvas"></canvas>',
+          '<canvas class="ag-sp-morph-canvas"></canvas>',
           '<button type="button" class="ag-sp-skip" aria-label="Skip intro">ESC 跳过</button>',
         ].join('');
 
@@ -3425,41 +3438,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           const wrap = document.createElement('div');
           wrap.id = 'ag-shared-hero';
           wrap.setAttribute('aria-hidden', 'true');
-          wrap.innerHTML = [
-            '<svg class="ag-hero-color" width="100%" height="100%" viewBox="0 0 180 180" style="position:absolute;inset:0;display:block;width:100%;height:100%;">',
-            '<defs>',
-            '  <linearGradient id="ag-official-base" x1="18%" y1="90%" x2="82%" y2="12%">',
-            '    <stop offset="0%" stop-color="#3b82f6"/>',
-            '    <stop offset="50%" stop-color="#2563eb"/>',
-            '    <stop offset="100%" stop-color="#3b82f6"/>',
-            '  </linearGradient>',
-            '  <radialGradient id="ag-official-red" cx="62%" cy="16%" r="42%">',
-            '    <stop offset="0%" stop-color="#ea4335"/>',
-            '    <stop offset="100%" stop-color="#ea4335" stop-opacity="0"/>',
-            '  </radialGradient>',
-            '  <radialGradient id="ag-official-yellow" cx="44%" cy="16%" r="36%">',
-            '    <stop offset="0%" stop-color="#fbbc05"/>',
-            '    <stop offset="100%" stop-color="#fbbc05" stop-opacity="0"/>',
-            '  </radialGradient>',
-            '  <radialGradient id="ag-official-green" cx="35%" cy="42%" r="34%">',
-            '    <stop offset="0%" stop-color="#34a853" stop-opacity="0.92"/>',
-            '    <stop offset="100%" stop-color="#34a853" stop-opacity="0"/>',
-            '  </radialGradient>',
-            '  <clipPath id="ag-official-clip">',
-            '    <path d="' + agPath + '"/>',
-            '  </clipPath>',
-            '</defs>',
-            '<g clip-path="url(#ag-official-clip)">',
-            '  <rect width="180" height="180" fill="url(#ag-official-base)"/>',
-            '  <rect width="180" height="180" fill="url(#ag-official-green)"/>',
-            '  <rect width="180" height="180" fill="url(#ag-official-yellow)"/>',
-            '  <rect width="180" height="180" fill="url(#ag-official-red)"/>',
-            '</g>',
-            '</svg>',
-            '<svg class="ag-hero-blue" width="100%" height="100%" viewBox="0 0 180 180" style="position:absolute;inset:0;display:block;width:100%;height:100%;opacity:0;will-change:opacity;">',
-            '  <path d="' + agPath + '" fill="' + fillCol + '"/>',
-            '</svg>',
-          ].join('');
+          wrap.innerHTML = '<img class="ag-hero-color" src="./ark-agy-logo.png" alt="" draggable="false" style="position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:contain;" />';
           return wrap;
         }
 
@@ -3474,6 +3453,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
 
         const startSplash = () => {
           let canvas = overlay.querySelector('.ag-sp-canvas');
+          const morphCanvas = overlay.querySelector('.ag-sp-morph-canvas');
           const skipBtn = overlay.querySelector('.ag-sp-skip');
           const root = document.getElementById('root');
 
@@ -3495,6 +3475,211 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           let launched = false;
           let fadingOut = false;
           let readyToLaunch = false;
+          let bgReadyToLaunch = false;
+          let videoReady = false;
+          let videoFinished = false;
+          let videoPlayed = false;
+          let videoFailed = false;
+          let videoBlobUrl = '';
+          let morphVideo = null;
+          let morphRaf = 0;
+          let morphGl = null;
+          let morphStartMs = performance.now();
+
+          const notifyVideoMorph = (active) => {
+            if (worker) {
+              try { worker.postMessage({ type: 'setVideoMorph', active: Boolean(active) }); } catch {}
+            } else if (mainRenderer && typeof mainRenderer.setVideoMorph === 'function') {
+              mainRenderer.setVideoMorph(Boolean(active));
+            }
+          };
+
+          const syncReadyToLaunch = () => {
+            if (videoReady && !videoFailed) {
+              readyToLaunch = bgReadyToLaunch && videoFinished;
+            } else {
+              readyToLaunch = bgReadyToLaunch;
+            }
+          };
+
+          const stopMorphVideo = () => {
+            if (morphRaf) { cancelAnimationFrame(morphRaf); morphRaf = 0; }
+            if (morphVideo) {
+              try { morphVideo.pause(); } catch {}
+              try { morphVideo.src = ''; } catch {}
+              morphVideo = null;
+            }
+            if (videoBlobUrl) {
+              try { URL.revokeObjectURL(videoBlobUrl); } catch {}
+              videoBlobUrl = '';
+            }
+            if (morphGl) {
+              try {
+                const loseExt = morphGl.getExtension('WEBGL_lose_context');
+                if (loseExt) loseExt.loseContext();
+              } catch {}
+              morphGl = null;
+            }
+            if (morphCanvas) morphCanvas.style.display = 'none';
+          };
+
+          const startMorphVideoPlayer = () => {
+            if (!morphCanvas || typeof fetch !== 'function' || typeof URL === 'undefined' || typeof URL.createObjectURL !== 'function') {
+              videoFailed = true;
+              syncReadyToLaunch();
+              return;
+            }
+            const gl = morphCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true })
+              || morphCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
+            if (!gl) {
+              videoFailed = true;
+              syncReadyToLaunch();
+              return;
+            }
+            morphGl = gl;
+            const vsSrc = 'attribute vec2 aPos; uniform vec2 uRes; uniform float uSize; varying vec2 vUv; void main() { vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5); vec2 px = aPos * (uSize * 0.5); gl_Position = vec4(px / (uRes * 0.5), 0.0, 1.0); }';
+            // Exact pixel-square crop of 3036x2160 master video (excludes top black letterbox bar):
+            // u in [0.23, 0.77], v in [0.24, 0.999] -> 1639x1639 square!
+            const fsSrc =
+              'precision highp float; varying vec2 vUv; uniform sampler2D uTex; uniform float uAlpha; uniform float uHasFrame;' +
+              'void main() {' +
+              '  if (uAlpha <= 0.004 || uHasFrame < 0.5) discard;' +
+              '  vec2 uv = vec2(mix(0.23, 0.77, vUv.x), mix(0.24, 0.999, vUv.y));' +
+              '  vec3 c = texture2D(uTex, uv).rgb;' +
+              '  float maxC = max(c.r, max(c.g, c.b));' +
+              '  float minC = min(c.r, min(c.g, c.b));' +
+              '  float sat = maxC - minC;' +
+              '  float alpha = smoothstep(0.055, 0.22, sat * 1.45 + max(0.0, (1.0 - minC) - 0.14) * 0.45);' +
+              '  if (alpha <= 0.01) discard;' +
+              '  vec3 fg = clamp((c - vec3(1.0 - alpha)) / max(alpha, 0.12), 0.0, 1.0);' +
+              '  float a = alpha * uAlpha;' +
+              '  gl_FragColor = vec4(fg * a, a);' +
+              '}';
+            const compile = (type, src) => {
+              const s = gl.createShader(type);
+              gl.shaderSource(s, src);
+              gl.compileShader(s);
+              if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) || 'shader err');
+              return s;
+            };
+            let prog;
+            try {
+              prog = gl.createProgram();
+              gl.attachShader(prog, compile(gl.VERTEX_SHADER, vsSrc));
+              gl.attachShader(prog, compile(gl.FRAGMENT_SHADER, fsSrc));
+              gl.linkProgram(prog);
+              if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(prog) || 'link err');
+            } catch {
+              videoFailed = true;
+              notifyVideoMorph(false);
+              syncReadyToLaunch();
+              return;
+            }
+            const quad = gl.createBuffer();
+            gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+            gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1,-1, 1,-1, -1,1, -1,1, 1,-1, 1,1]), gl.STATIC_DRAW);
+            const aPos = gl.getAttribLocation(prog, 'aPos');
+            const uRes = gl.getUniformLocation(prog, 'uRes');
+            const uSize = gl.getUniformLocation(prog, 'uSize');
+            const uTex = gl.getUniformLocation(prog, 'uTex');
+            const uAlpha = gl.getUniformLocation(prog, 'uAlpha');
+            const uHasFrame = gl.getUniformLocation(prog, 'uHasFrame');
+            const tex = gl.createTexture();
+            gl.bindTexture(gl.TEXTURE_2D, tex);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+            gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+            gl.enable(gl.BLEND);
+            gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+
+            const vid = document.createElement('video');
+            vid.muted = true;
+            vid.playsInline = true;
+            vid.setAttribute('muted', '');
+            vid.setAttribute('playsinline', '');
+            vid.preload = 'auto';
+            morphVideo = vid;
+
+            let hasUploaded = false;
+            const onReady = () => {
+              if (finished || videoReady) return;
+              try { vid.currentTime = 0.42; } catch {}
+              videoReady = true;
+              notifyVideoMorph(true);
+            };
+            vid.addEventListener('loadedmetadata', onReady, { once: true });
+            vid.addEventListener('canplay', onReady, { once: true });
+            vid.addEventListener('error', () => {
+              videoFailed = true;
+              notifyVideoMorph(false);
+              syncReadyToLaunch();
+            }, { once: true });
+
+            fetch('./ark-splash-morph.mp4')
+              .then((r) => { if (!r.ok) throw new Error('mp4 fetch ' + r.status); return r.arrayBuffer(); })
+              .then((buf) => {
+                if (finished) return;
+                videoBlobUrl = URL.createObjectURL(new Blob([buf], { type: 'video/mp4' }));
+                vid.src = videoBlobUrl;
+                vid.load();
+              })
+              .catch(() => {
+                videoFailed = true;
+                notifyVideoMorph(false);
+                syncReadyToLaunch();
+              });
+
+            const renderMorphVideo = (now) => {
+              morphRaf = 0;
+              if (finished || launched || videoFailed) return;
+              const elapsed = (now - morphStartMs) / 1000;
+              const dpr = Math.min(window.devicePixelRatio || 1, 2);
+              const W = Math.max(1, window.innerWidth);
+              const H = Math.max(1, window.innerHeight);
+              const cw = Math.floor(W * dpr), ch = Math.floor(H * dpr);
+              if (morphCanvas.width !== cw || morphCanvas.height !== ch) {
+                morphCanvas.width = cw;
+                morphCanvas.height = ch;
+              }
+              gl.viewport(0, 0, cw, ch);
+              gl.clearColor(0, 0, 0, 0);
+              gl.clear(gl.COLOR_BUFFER_BIT);
+
+              if (videoReady && elapsed >= 2.80 && vid.readyState >= 2) {
+                if (!videoPlayed && elapsed >= 3.05) {
+                  videoPlayed = true;
+                  try { vid.playbackRate = 1.60; } catch {}
+                  vid.play().catch(() => {});
+                }
+                if (videoPlayed && !videoFinished && (vid.currentTime >= 3.48 || vid.ended)) {
+                  videoFinished = true;
+                  try { vid.pause(); } catch {}
+                  syncReadyToLaunch();
+                }
+                try {
+                  gl.bindTexture(gl.TEXTURE_2D, tex);
+                  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
+                  hasUploaded = true;
+                } catch {}
+                const fadeIn = Math.min(1, Math.max(0, (elapsed - 2.80) / 0.28));
+                const breath = videoFinished ? (1.015 + 0.015 * Math.sin(elapsed * 2.4)) : 1.0;
+                const drawSize = Math.min(W, H) * ARCH_RATIO * SVG_RATIO * 1.18 * breath;
+                gl.useProgram(prog);
+                gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+                gl.enableVertexAttribArray(aPos);
+                gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+                gl.uniform2f(uRes, W, H);
+                gl.uniform1f(uSize, drawSize);
+                gl.uniform1i(uTex, 0);
+                gl.uniform1f(uAlpha, fadeIn);
+                gl.uniform1f(uHasFrame, hasUploaded ? 1.0 : 0.0);
+                gl.drawArrays(gl.TRIANGLES, 0, 6);
+              }
+              morphRaf = requestAnimationFrame(renderMorphVideo);
+            };
+            morphRaf = requestAnimationFrame(renderMorphVideo);
+          };
 
           const clearRootInline = () => {
             if (!root) return;
@@ -3541,6 +3726,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               try { URL.revokeObjectURL(workerUrl); } catch {}
               workerUrl = '';
             }
+            stopMorphVideo();
             if (mainRenderer) {
               mainRenderer.dispose();
               mainRenderer = null;
@@ -3612,6 +3798,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
 
                   anchorEl = targetEl;
                   anchorEl.style.visibility = 'hidden';
+                  stopMorphVideo();
 
                   overlay.style.transition = 'opacity 460ms cubic-bezier(0.22, 1, 0.36, 1) 40ms';
                   overlay.style.opacity = '0';
@@ -3751,7 +3938,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               ELEMENTS,
               {
                 onReadyToLaunch: () => {
-                  readyToLaunch = true;
+                  bgReadyToLaunch = true;
+                  syncReadyToLaunch();
                   if (typeof globalThis.__agTriggerStudioBoot === 'function') globalThis.__agTriggerStudioBoot();
                 },
                 onHoldTimeout: () => { beginGracefulFadeOut(); },
@@ -3776,6 +3964,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             typeof URL.createObjectURL === 'function' &&
             typeof canvas.transferControlToOffscreen === 'function';
 
+          startMorphVideoPlayer();
           if (canUseWorker) {
             try {
               const atlases = bakeAtlases();
@@ -3795,6 +3984,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
                 '    });',
                 '  } else if (msg.type === "resize" && renderer) {',
                 '    renderer.resize(msg.w, msg.h, msg.dpr);',
+                '  } else if (msg.type === "setVideoMorph" && renderer) {',
+                '    renderer.setVideoMorph(msg.active);',
                 '  } else if (msg.type === "clearLogo" && renderer) {',
                 '    renderer.clearLogo();',
                 '  } else if (msg.type === "launch" && renderer) {',
@@ -3811,7 +4002,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
                 const msg = ev.data;
                 if (!msg || finished) return;
                 if (msg.type === 'readyToLaunch') {
-                  readyToLaunch = true;
+                  bgReadyToLaunch = true;
+                  syncReadyToLaunch();
                   if (typeof globalThis.__agTriggerStudioBoot === 'function') globalThis.__agTriggerStudioBoot();
                 }
                 else if (msg.type === 'holdTimeout') beginGracefulFadeOut();

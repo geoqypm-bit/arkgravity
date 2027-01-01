@@ -141,6 +141,11 @@ const FULL_PC_PERMISSIONS = [
 ];
 const STUDIO_CSS = 'ag-claude-studio.css';
 const STUDIO_JS = 'ag-claude-studio.js';
+const EXTRA_HUB_ASSETS = [
+  'ark-splash-morph.mp4',
+  'ark-agy-logo.png',
+  'ark-gemini-star.png',
+];
 const COPY_CHUNK = 4 * 1024 * 1024;
 const SO_ALIGN = 4096;
 
@@ -630,8 +635,9 @@ function buildPatchedHubZip(origHubBuf, patchedHtmlBuf, studioCssBuf, studioJsBu
     }));
   };
 
+  const extraAssetSet = new Set(EXTRA_HUB_ASSETS);
   for (const e of entries) {
-    if (e.name === STUDIO_CSS || e.name === STUDIO_JS) continue;
+    if (e.name === STUDIO_CSS || e.name === STUDIO_JS || extraAssetSet.has(e.name)) continue;
     if (e.name === 'index.html') {
       const compData = zlib.deflateRawSync(patchedHtmlBuf);
       pushEntry({
@@ -679,6 +685,29 @@ function buildPatchedHubZip(origHubBuf, patchedHtmlBuf, studioCssBuf, studioJsBu
     }, compData);
   }
 
+  for (const assetName of EXTRA_HUB_ASSETS) {
+    const assetPath = path.join(WORK_DIR, 'assets', assetName);
+    if (!fs.existsSync(assetPath)) continue;
+    const rawBuf = fs.readFileSync(assetPath);
+    const nameBuf = Buffer.from(assetName, 'utf8');
+    console.log(`Will bundle hub.zip/${assetName} (${rawBuf.length} bytes, stored)`);
+    pushEntry({
+      name: assetName,
+      nameBuf,
+      commentBuf: Buffer.alloc(0),
+      versionMadeBy: 0x0014,
+      versionNeeded: 20,
+      flags: 0,
+      method: 0,
+      modTime: 0,
+      modDate: 0x0021,
+      crc: crc32(rawBuf),
+      uncompSize: rawBuf.length,
+      internalAttr: 0,
+      externalAttr: 0,
+    }, rawBuf);
+  }
+
   const cdOffset = offset;
   const cdBuf = Buffer.concat(cdChunks);
   const eocd = buildEocd(cdChunks.length, cdBuf.length, cdOffset);
@@ -703,7 +732,7 @@ function main() {
   let fullPerms = true;
   let extractArgs = null;
   let versionName = '2.43.1';
-  let versionCode = 2043017;
+  let versionCode = 2043018;
   let bundleName = DEFAULT_BUNDLE_NAME;
   let replaceLsPath = null;
   let replaceHubPath = null;

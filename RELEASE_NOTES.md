@@ -4,6 +4,10 @@
 
 ## 本版更新内容
 
+- **2043018 直接内嵌官方 120fps H.264 变形母带视频 + WebGL2 白底反混色抠像 + 官方透明 PNG Logo**：
+  - 将官方 `VID_042_120fps_4K.mp4`（`3036×2160`、`4.142s`、`4.1 MB`）与透明 `ark-agy-logo.png`、`ark-gemini-star.png` 直接以 `ZIP_STORED` 无压缩写入 `hub.zip`。
+  - 开屏第三幕改由隐藏 `<video>` 通过 `fetch` → `Blob URL` 硬件解码真实 120fps 视频（裁剪精确 `1:1` 像素正方形 `u∈[0.23, 0.77], v∈[0.24, 0.999]` 去除顶部黑边），经 WebGL2 白底反混色抠像着色器实时合成为深空透明图层（零灰影、零白边、完全 1:1 复刻原视频），并保留 `sdArchCanopy` 自动回退。
+  - 首页欢迎图标与开屏飞行 Hero 统一改为真实 `<img src="./ark-agy-logo.png">`（隐藏原生被遮罩的 `.home-greeting-mark`），彻底修复首页 AGY 图标消失问题。
 - **2043017 视觉实测 1:1 `sdArchCanopy` 开屏、彻底清零 Claude 橙与 `--primary` 覆盖、官方彩色首页 Logo、苹果风无框圆角侧栏**：
   - **开屏 1:1 逆序 3D 曲面拱形 (`sdArchCanopy`)**：采用与官方 `agPath` 一致的 4 条三次贝塞尔 S 曲线圆润拱脚 + 宽圆顶部穹顶与柔和哑光着色，通过 6 帧 PNG 接触表（`m = 0.00 → 0.90`）肉眼逐帧核验后再打包，彻底告别尖角/倒置/重影/粗管子。
   - **彻底清零 Claude 橙 & `--primary` 强覆盖**：清除 `style.css`、`styles/*.css`、`runtime/dock.js` 中全部 `#d97757` / `#e08261` / `#e08668` / `#c6613f` / `#c9866e` / `#e89578` / `#f2b097` / `rgba(217, 119, 87, ...)`，并移除 `claude-dark` / `claude` / `obsidian-dark` / `obsidian` 四套主题对 `--primary` 的强制覆写（真实 HAP 解包校验：0 处 Claude 橙、0 处 `--primary: #... !important`），设置页开关、聊天框描边、链接、底栏胶囊与动态极光/粒子全部真正跟随系统设置强调色。
