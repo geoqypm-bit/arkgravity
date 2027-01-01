@@ -732,7 +732,7 @@ function main() {
   let fullPerms = true;
   let extractArgs = null;
   let versionName = '2.43.1';
-  let versionCode = 2043018;
+  let versionCode = 2043019;
   let bundleName = DEFAULT_BUNDLE_NAME;
   let replaceLsPath = null;
   let replaceHubPath = null;
@@ -1011,6 +1011,7 @@ function main() {
         "        toggleMcpPreset: (preset, enabled) => electron_1.ipcRenderer.invoke('ark:toggle-mcp-preset', preset, enabled),\n" +
         "        openLocalPath: (target) => electron_1.ipcRenderer.invoke('ark:open-local-path', target),\n" +
         "        requestCuaAuth: () => electron_1.ipcRenderer.invoke('ark:request-cua-auth'),\n" +
+        "        notifySplashComplete: () => electron_1.ipcRenderer.invoke('ark:splash-complete'),\n" +
         "        relaunchApp: () => electron_1.ipcRenderer.invoke('ark:relaunch-app'),\n" +
         "    });",
         1,

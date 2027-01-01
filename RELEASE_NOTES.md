@@ -4,6 +4,10 @@
 
 ## 本版更新内容
 
+- **2043019 彻底解决开屏视频抽帧/卡顿（硬解 Level 4.2 + 零拷贝 `texSubImage2D` + 120Hz 精确帧步进）与首页后延迟申请权限**：
+  - 根因定位：此前 `VID_042_120fps_4K.mp4` 为 `3036×2160` H.264 **Level 6.0**，超出鸿蒙硬件 VDEC 解码上限并触发 CPU 软解掉帧。切换为完整未剪辑的 `1518×1080` H.264 **Level 4.2** 母带（`2.6 MB`、`59.86 fps`，`2.0x` 精确映射 `119.72 fps` 满帧 120Hz），并在 `harmony.cjs` 开启第 7 项 GPU 开关 `enable-accelerated-video-decode`。
+  - **开屏 120fps 零卡顿管线**：`loadedmetadata` 阶段预热硬件 VDEC 与 GPU 纹理；改用 `requestVideoFrameCallback` 严格按新帧触发零拷贝 `gl.texSubImage2D`（消除每帧重分配显存）；开屏期间自动暂停 `#ag-ambient-stage` 82 颗粒子循环（`childList` 监听移除后立即唤醒）；Studio UI 提前至 `350ms` 初始化完成，给第三幕让出全部主线程与 GPU 预算。
+  - **未授权权限改为进入首页后 `900ms` 申请**：`preload.js` 暴露 `window.arkHarmony.notifySplashComplete()`，开屏结束（正常着陆/淡出/`ESC 跳过`）立即通知 `ark-ohos-bridge.cjs` 的 `ark:splash-complete`；取消此前 `2500ms` 抢跑弹窗，改为进入首页稳定缓冲 **`900ms`** 后一次性巡检申请未授权权限（保留 `15s` 兜底定时器与单次执行防重）。
 - **2043018 直接内嵌官方 120fps H.264 变形母带视频 + WebGL2 白底反混色抠像 + 官方透明 PNG Logo**：
   - 将官方 `VID_042_120fps_4K.mp4`（`3036×2160`、`4.142s`、`4.1 MB`）与透明 `ark-agy-logo.png`、`ark-gemini-star.png` 直接以 `ZIP_STORED` 无压缩写入 `hub.zip`。
   - 开屏第三幕改由隐藏 `<video>` 通过 `fetch` → `Blob URL` 硬件解码真实 120fps 视频（裁剪精确 `1:1` 像素正方形 `u∈[0.23, 0.77], v∈[0.24, 0.999]` 去除顶部黑边），经 WebGL2 白底反混色抠像着色器实时合成为深空透明图层（零灰影、零白边、完全 1:1 复刻原视频），并保留 `sdArchCanopy` 自动回退。

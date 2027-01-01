@@ -519,7 +519,17 @@ function install(deps = {}, options = {}) {
     if (typeof warmTimer.unref === 'function') warmTimer.unref();
   }
 
+  let startupAuditDone = false;
+  let startupAuditTimer = null;
+  let startupFallbackTimer = null;
+  const clearStartupAuditTimers = () => {
+    if (startupAuditTimer) { clearTimeout(startupAuditTimer); startupAuditTimer = null; }
+    if (startupFallbackTimer) { clearTimeout(startupFallbackTimer); startupFallbackTimer = null; }
+  };
   const runStartupPermissionAudit = async () => {
+    if (startupAuditDone) return;
+    startupAuditDone = true;
+    clearStartupAuditTimers();
     try {
       for (const kind of ['microphone', 'camera']) {
         const st = safeMediaStatus(systemPreferences, kind);
@@ -544,11 +554,22 @@ function install(deps = {}, options = {}) {
       // Non-fatal startup permission sweep
     }
   };
-  if (options.skipStartupPermPrompt !== true) {
-    const permTimer = setTimeout(() => {
+  const scheduleStartupPermissionAudit = (delayMs) => {
+    if (options.skipStartupPermPrompt === true || startupAuditDone) return false;
+    clearStartupAuditTimers();
+    startupAuditTimer = setTimeout(() => {
+      startupAuditTimer = null;
       void runStartupPermissionAudit();
-    }, options.startupPermDelayMs ?? 2500);
-    if (typeof permTimer.unref === 'function') permTimer.unref();
+    }, delayMs);
+    if (typeof startupAuditTimer.unref === 'function') startupAuditTimer.unref();
+    return true;
+  };
+  if (options.skipStartupPermPrompt !== true) {
+    startupFallbackTimer = setTimeout(() => {
+      startupFallbackTimer = null;
+      void runStartupPermissionAudit();
+    }, options.startupPermFallbackMs ?? 15000);
+    if (typeof startupFallbackTimer.unref === 'function') startupFallbackTimer.unref();
   }
   const reauthorizeFn =
     options.reauthorizeFn ||
@@ -1084,6 +1105,12 @@ function install(deps = {}, options = {}) {
       return { ok: false, path: resolved, error: errText };
     }
     return { ok: true, path: resolved };
+  });
+
+  handle('ark:splash-complete', async () => {
+    const delayMs = options.startupPermPostSplashDelayMs ?? 900;
+    const scheduled = scheduleStartupPermissionAudit(delayMs);
+    return { ok: true, scheduled, delayMs, alreadyDone: startupAuditDone };
   });
 
   handle('ark:relaunch-app', async () => {

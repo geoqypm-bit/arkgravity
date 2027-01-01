@@ -665,7 +665,11 @@ const __agMountAmbientStage = () => {{
   }};
 
   const shouldPause = () =>
-    Boolean(document.hidden || document.body?.getAttribute('data-has-browser-hole') === 'true');
+    Boolean(
+      document.hidden ||
+      document.body?.getAttribute('data-has-browser-hole') === 'true' ||
+      document.getElementById('ag-splash-overlay')
+    );
 
   const tick = (ts) => {{
     rafId = 0;
@@ -809,7 +813,7 @@ const __agMountAmbientStage = () => {{
   if (typeof MutationObserver === 'function') {{
     if (document.body) {{
       const mo = new MutationObserver(ensureRunning);
-      mo.observe(document.body, {{ attributes: true, attributeFilter: ['data-has-browser-hole'] }});
+      mo.observe(document.body, {{ attributes: true, attributeFilter: ['data-has-browser-hole'], childList: true }});
     }}
     if (document.documentElement) {{
       const moTheme = new MutationObserver(refreshPalette);
@@ -854,7 +858,7 @@ globalThis.__agTriggerStudioBoot = () => {{
 
 const __agScheduleStudioBoot = () => {{
   if (__agUiBootStarted || __agUiBootTimer) return;
-  const delayMs = window.__agSplashMounted ? 900 : 250;
+  const delayMs = window.__agSplashMounted ? 350 : 250;
   __agUiBootTimer = setTimeout(() => globalThis.__agTriggerStudioBoot(), delayMs);
 }};
 if (document.readyState === 'loading') {{
@@ -3549,7 +3553,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  float maxC = max(c.r, max(c.g, c.b));' +
               '  float minC = min(c.r, min(c.g, c.b));' +
               '  float sat = maxC - minC;' +
-              '  float alpha = smoothstep(0.055, 0.22, sat * 1.45 + max(0.0, (1.0 - minC) - 0.14) * 0.45);' +
+              '  float alpha = smoothstep(0.042, 0.21, sat * 1.48 + max(0.0, (1.0 - minC) - 0.13) * 0.45);' +
               '  if (alpha <= 0.01) discard;' +
               '  vec3 fg = clamp((c - vec3(1.0 - alpha)) / max(alpha, 0.12), 0.0, 1.0);' +
               '  float a = alpha * uAlpha;' +
@@ -3602,11 +3606,43 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             morphVideo = vid;
 
             let hasUploaded = false;
+            const START_SEC = 0.72;
+            const END_SEC = 6.35;
+            const PLAY_RATE = 2.0;
+            let texAllocated = false;
+            let frameDirty = false;
+            let lastVidTime = -1;
+            let rvfcActive = false;
+
+            const scheduleRvfc = () => {
+              if (rvfcActive || finished || videoFailed || !morphVideo || typeof morphVideo.requestVideoFrameCallback !== 'function') return;
+              rvfcActive = true;
+              morphVideo.requestVideoFrameCallback(() => {
+                rvfcActive = false;
+                frameDirty = true;
+                scheduleRvfc();
+              });
+            };
+
             const onReady = () => {
               if (finished || videoReady) return;
-              try { vid.currentTime = 0.42; } catch {}
+              try { vid.playbackRate = PLAY_RATE; } catch {}
+              try { vid.currentTime = START_SEC; } catch {}
               videoReady = true;
               notifyVideoMorph(true);
+              scheduleRvfc();
+              // Pre-warm hardware VDEC + GPU surface during Act 1
+              try {
+                const p = vid.play();
+                if (p && typeof p.then === 'function') {
+                  p.then(() => {
+                    if (!videoPlayed && !finished) {
+                      try { vid.pause(); } catch {}
+                      try { vid.currentTime = START_SEC; } catch {}
+                    }
+                  }).catch(() => {});
+                }
+              } catch {}
             };
             vid.addEventListener('loadedmetadata', onReady, { once: true });
             vid.addEventListener('canplay', onReady, { once: true });
@@ -3647,21 +3683,33 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               gl.clear(gl.COLOR_BUFFER_BIT);
 
               if (videoReady && elapsed >= 2.80 && vid.readyState >= 2) {
-                if (!videoPlayed && elapsed >= 3.05) {
+                if (!videoPlayed && elapsed >= 2.95) {
                   videoPlayed = true;
-                  try { vid.playbackRate = 1.60; } catch {}
+                  try { vid.currentTime = START_SEC; } catch {}
+                  try { vid.playbackRate = PLAY_RATE; } catch {}
                   vid.play().catch(() => {});
+                  scheduleRvfc();
                 }
-                if (videoPlayed && !videoFinished && (vid.currentTime >= 3.48 || vid.ended)) {
+                const curT = vid.currentTime || 0;
+                if (videoPlayed && !videoFinished && (curT >= END_SEC || vid.ended)) {
                   videoFinished = true;
                   try { vid.pause(); } catch {}
                   syncReadyToLaunch();
                 }
-                try {
-                  gl.bindTexture(gl.TEXTURE_2D, tex);
-                  gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
-                  hasUploaded = true;
-                } catch {}
+                if (!texAllocated || frameDirty || Math.abs(curT - lastVidTime) > 0.0005) {
+                  try {
+                    gl.bindTexture(gl.TEXTURE_2D, tex);
+                    if (!texAllocated) {
+                      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
+                      texAllocated = true;
+                    } else {
+                      gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, gl.RGBA, gl.UNSIGNED_BYTE, vid);
+                    }
+                    hasUploaded = true;
+                    frameDirty = false;
+                    lastVidTime = curT;
+                  } catch {}
+                }
                 const fadeIn = Math.min(1, Math.max(0, (elapsed - 2.80) / 0.28));
                 const breath = videoFinished ? (1.015 + 0.015 * Math.sin(elapsed * 2.4)) : 1.0;
                 const drawSize = Math.min(W, H) * ARCH_RATIO * SVG_RATIO * 1.18 * breath;
@@ -3717,6 +3765,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             overlay.remove();
             const hmStart = document.getElementById('hm-start');
             if (hmStart) hmStart.remove();
+            try { window.arkHarmony?.notifySplashComplete?.(); } catch {}
             if (worker) {
               try { worker.postMessage({ type: 'dispose' }); } catch {}
               try { worker.terminate(); } catch {}
@@ -4432,7 +4481,7 @@ def patch_harmony_cjs(code: str) -> str:
         "  process.chdir(home)\n"
         "  /*__agGpu120HzV1*/\n"
         "  try {\n"
-        "    for (const sw of ['enable-gpu-rasterization','enable-oop-rasterization','enable-zero-copy','enable-accelerated-2d-canvas','ignore-gpu-blocklist','enable-smooth-scrolling']) {\n"
+        "    for (const sw of ['enable-gpu-rasterization','enable-oop-rasterization','enable-zero-copy','enable-accelerated-2d-canvas','enable-accelerated-video-decode','ignore-gpu-blocklist','enable-smooth-scrolling']) {\n"
         "      try { app.commandLine.appendSwitch(sw) } catch {}\n"
         "    }\n"
         "  } catch {}\n"
