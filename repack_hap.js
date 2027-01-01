@@ -732,7 +732,7 @@ function main() {
   let fullPerms = true;
   let extractArgs = null;
   let versionName = '2.43.1';
-  let versionCode = 2043019;
+  let versionCode = 2043020;
   let bundleName = DEFAULT_BUNDLE_NAME;
   let replaceLsPath = null;
   let replaceHubPath = null;

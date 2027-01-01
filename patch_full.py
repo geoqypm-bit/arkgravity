@@ -3099,6 +3099,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           let logoClearedNotified = false;
           let readyNotified = false;
           let timeoutNotified = false;
+          let morphFadeSent = false;
+          let morphPlaySent = false;
           let lastNow = performance.now();
           let smoothDt = 1 / 120;
           let dtBootstrapped = false;
@@ -3118,6 +3120,15 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               smoothDt = smoothDt * 0.25 + clampedDt * 0.75;
             }
             t += smoothDt;
+
+            if (!morphFadeSent && t >= 2.80) {
+              morphFadeSent = true;
+              if (hooks.onMorphPhase) hooks.onMorphPhase('fadeIn');
+            }
+            if (!morphPlaySent && t >= 2.98) {
+              morphPlaySent = true;
+              if (hooks.onMorphPhase) hooks.onMorphPhase('play');
+            }
 
             if (!launchStarted) {
               if (!readyNotified && t >= MIN_LAUNCH_AT) {
@@ -3488,7 +3499,19 @@ def build_splash_snippet(is_preview: bool = False) -> str:
           let morphVideo = null;
           let morphRaf = 0;
           let morphGl = null;
-          let morphStartMs = performance.now();
+          let seekedToStart = false;
+          let morphFadeStartMs = 0;
+          let morphPlayRequested = false;
+          let playRequestedMs = 0;
+
+          const handleMorphPhase = (phase) => {
+            if (finished || launched || videoFailed) return;
+            if (phase === 'fadeIn' && !morphFadeStartMs) {
+              morphFadeStartMs = performance.now();
+            } else if (phase === 'play') {
+              morphPlayRequested = true;
+            }
+          };
 
           const notifyVideoMorph = (active) => {
             if (worker) {
@@ -3511,6 +3534,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             if (morphVideo) {
               try { morphVideo.pause(); } catch {}
               try { morphVideo.src = ''; } catch {}
+              try { morphVideo.remove(); } catch {}
               morphVideo = null;
             }
             if (videoBlobUrl) {
@@ -3533,31 +3557,39 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               syncReadyToLaunch();
               return;
             }
-            const gl = morphCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: true })
-              || morphCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: true });
+            const gl = morphCanvas.getContext('webgl2', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' })
+              || morphCanvas.getContext('webgl', { alpha: true, premultipliedAlpha: true, antialias: false, depth: false, stencil: false, powerPreference: 'high-performance' });
             if (!gl) {
               videoFailed = true;
               syncReadyToLaunch();
               return;
             }
             morphGl = gl;
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
             const vsSrc = 'attribute vec2 aPos; uniform vec2 uRes; uniform float uSize; varying vec2 vUv; void main() { vUv = vec2(aPos.x * 0.5 + 0.5, 0.5 - aPos.y * 0.5); vec2 px = aPos * (uSize * 0.5); gl_Position = vec4(px / (uRes * 0.5), 0.0, 1.0); }';
-            // Exact pixel-square crop of 3036x2160 master video (excludes top black letterbox bar):
-            // u in [0.23, 0.77], v in [0.24, 0.999] -> 1639x1639 square!
             const fsSrc =
-              'precision highp float; varying vec2 vUv; uniform sampler2D uTex; uniform float uAlpha; uniform float uHasFrame;' +
+              'precision highp float;' +
+              'varying vec2 vUv;' +
+              'uniform sampler2D uTex;' +
+              'uniform float uAlpha;' +
+              'uniform float uHasFrame;' +
               'void main() {' +
               '  if (uAlpha <= 0.004 || uHasFrame < 0.5) discard;' +
-              '  vec2 uv = vec2(mix(0.23, 0.77, vUv.x), mix(0.24, 0.999, vUv.y));' +
+              '  vec2 uv = vec2(mix(0.2118, 0.7782, vUv.x), mix(0.2568, 1.0531, vUv.y));' +
+              '  if (uv.y < 0.282 || uv.y > 0.996 || uv.x < 0.01 || uv.x > 0.99) discard;' +
               '  vec3 c = texture2D(uTex, uv).rgb;' +
               '  float maxC = max(c.r, max(c.g, c.b));' +
+              '  if (maxC < 0.08) discard;' +
               '  float minC = min(c.r, min(c.g, c.b));' +
-              '  float sat = maxC - minC;' +
-              '  float alpha = smoothstep(0.042, 0.21, sat * 1.48 + max(0.0, (1.0 - minC) - 0.13) * 0.45);' +
-              '  if (alpha <= 0.01) discard;' +
-              '  vec3 fg = clamp((c - vec3(1.0 - alpha)) / max(alpha, 0.12), 0.0, 1.0);' +
-              '  float a = alpha * uAlpha;' +
-              '  gl_FragColor = vec4(fg * a, a);' +
+              '  float d = 1.0 - minC;' +
+              '  float outA = smoothstep(0.11, 0.46, d) * uAlpha;' +
+              '  if (outA <= 0.004) discard;' +
+              '  float cov = clamp(d / 0.84, 0.0, 1.0);' +
+              '  vec3 unmixed = clamp((c - vec3(1.0 - cov)) / max(cov, 0.08), 0.0, 1.0);' +
+              '  float edgeWeight = smoothstep(0.74, 0.92, maxC) * (1.0 - smoothstep(0.44, 0.68, d));' +
+              '  vec3 fg = mix(c, unmixed, edgeWeight);' +
+              '  gl_FragColor = vec4(fg * outA, outA);' +
               '}';
             const compile = (type, src) => {
               const s = gl.createShader(type);
@@ -3599,16 +3631,20 @@ def build_splash_snippet(is_preview: bool = False) -> str:
 
             const vid = document.createElement('video');
             vid.muted = true;
+            vid.defaultMuted = true;
+            vid.volume = 0;
             vid.playsInline = true;
             vid.setAttribute('muted', '');
             vid.setAttribute('playsinline', '');
             vid.preload = 'auto';
+            vid.style.cssText = 'position:fixed;left:0;top:0;width:32px;height:24px;opacity:0.004;pointer-events:none;z-index:1;';
+            overlay.appendChild(vid);
             morphVideo = vid;
 
             let hasUploaded = false;
-            const START_SEC = 0.72;
-            const END_SEC = 6.35;
-            const PLAY_RATE = 2.0;
+            const START_SEC = 0.56;
+            const END_SEC = 3.42;
+            const PLAY_RATE = 1.0;
             let texAllocated = false;
             let frameDirty = false;
             let lastVidTime = -1;
@@ -3624,28 +3660,25 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               });
             };
 
-            const onReady = () => {
-              if (finished || videoReady) return;
+            vid.addEventListener('loadedmetadata', () => {
+              if (finished) return;
               try { vid.playbackRate = PLAY_RATE; } catch {}
               try { vid.currentTime = START_SEC; } catch {}
+            }, { once: true });
+            vid.addEventListener('seeked', () => {
+              if (finished || seekedToStart || (vid.currentTime || 0) < START_SEC - 0.08) return;
+              seekedToStart = true;
               videoReady = true;
               notifyVideoMorph(true);
-              scheduleRvfc();
-              // Pre-warm hardware VDEC + GPU surface during Act 1
               try {
-                const p = vid.play();
-                if (p && typeof p.then === 'function') {
-                  p.then(() => {
-                    if (!videoPlayed && !finished) {
-                      try { vid.pause(); } catch {}
-                      try { vid.currentTime = START_SEC; } catch {}
-                    }
-                  }).catch(() => {});
-                }
+                gl.bindTexture(gl.TEXTURE_2D, tex);
+                gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, vid);
+                texAllocated = true;
+                hasUploaded = true;
+                lastVidTime = vid.currentTime || START_SEC;
               } catch {}
-            };
-            vid.addEventListener('loadedmetadata', onReady, { once: true });
-            vid.addEventListener('canplay', onReady, { once: true });
+              scheduleRvfc();
+            });
             vid.addEventListener('error', () => {
               videoFailed = true;
               notifyVideoMorph(false);
@@ -3669,7 +3702,6 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             const renderMorphVideo = (now) => {
               morphRaf = 0;
               if (finished || launched || videoFailed) return;
-              const elapsed = (now - morphStartMs) / 1000;
               const dpr = Math.min(window.devicePixelRatio || 1, 2);
               const W = Math.max(1, window.innerWidth);
               const H = Math.max(1, window.innerHeight);
@@ -3682,15 +3714,25 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               gl.clearColor(0, 0, 0, 0);
               gl.clear(gl.COLOR_BUFFER_BIT);
 
-              if (videoReady && elapsed >= 2.80 && vid.readyState >= 2) {
-                if (!videoPlayed && elapsed >= 2.95) {
+              if (videoReady && seekedToStart && morphFadeStartMs > 0 && vid.readyState >= 2) {
+                if (morphPlayRequested && !videoPlayed) {
                   videoPlayed = true;
-                  try { vid.currentTime = START_SEC; } catch {}
+                  playRequestedMs = now;
                   try { vid.playbackRate = PLAY_RATE; } catch {}
-                  vid.play().catch(() => {});
+                  vid.play().catch(() => {
+                    videoFailed = true;
+                    notifyVideoMorph(false);
+                    syncReadyToLaunch();
+                  });
                   scheduleRvfc();
                 }
                 const curT = vid.currentTime || 0;
+                if (videoPlayed && !videoFinished && playRequestedMs > 0 && (now - playRequestedMs) > 1800 && curT < START_SEC + 0.08) {
+                  videoFailed = true;
+                  notifyVideoMorph(false);
+                  syncReadyToLaunch();
+                  return;
+                }
                 if (videoPlayed && !videoFinished && (curT >= END_SEC || vid.ended)) {
                   videoFinished = true;
                   try { vid.pause(); } catch {}
@@ -3710,9 +3752,9 @@ def build_splash_snippet(is_preview: bool = False) -> str:
                     lastVidTime = curT;
                   } catch {}
                 }
-                const fadeIn = Math.min(1, Math.max(0, (elapsed - 2.80) / 0.28));
-                const breath = videoFinished ? (1.015 + 0.015 * Math.sin(elapsed * 2.4)) : 1.0;
-                const drawSize = Math.min(W, H) * ARCH_RATIO * SVG_RATIO * 1.18 * breath;
+                const fadeIn = Math.min(1, Math.max(0, (now - morphFadeStartMs) / 220));
+                const breath = videoFinished ? (1.012 + 0.012 * Math.sin((now - morphFadeStartMs) * 0.0024)) : 1.0;
+                const drawSize = Math.min(W, H) * ARCH_RATIO * SVG_RATIO * breath;
                 gl.useProgram(prog);
                 gl.bindBuffer(gl.ARRAY_BUFFER, quad);
                 gl.enableVertexAttribArray(aPos);
@@ -3986,6 +4028,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               atlases.archAtlas,
               ELEMENTS,
               {
+                onMorphPhase: (phase) => handleMorphPhase(phase),
                 onReadyToLaunch: () => {
                   bgReadyToLaunch = true;
                   syncReadyToLaunch();
@@ -4025,6 +4068,7 @@ def build_splash_snippet(is_preview: bool = False) -> str:
                 '  if (!msg) return;',
                 '  if (msg.type === "init") {',
                 '    renderer = createSplashRenderer(msg.canvas, msg.w, msg.h, msg.dpr, msg.elAtlas, msg.lblAtlas, msg.archAtlas, msg.elements, {',
+                '      onMorphPhase: (phase) => self.postMessage({ type: "morphPhase", phase }),',
                 '      onReadyToLaunch: () => self.postMessage({ type: "readyToLaunch" }),',
                 '      onHoldTimeout: () => self.postMessage({ type: "holdTimeout" }),',
                 '      onLogoCleared: () => self.postMessage({ type: "logoCleared" }),',
@@ -4050,7 +4094,8 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               worker.onmessage = (ev) => {
                 const msg = ev.data;
                 if (!msg || finished) return;
-                if (msg.type === 'readyToLaunch') {
+                if (msg.type === 'morphPhase') handleMorphPhase(msg.phase);
+                else if (msg.type === 'readyToLaunch') {
                   bgReadyToLaunch = true;
                   syncReadyToLaunch();
                   if (typeof globalThis.__agTriggerStudioBoot === 'function') globalThis.__agTriggerStudioBoot();
