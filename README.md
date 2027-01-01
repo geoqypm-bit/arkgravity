@@ -1,63 +1,79 @@
-# ArkGravity
+# ArkGravity for HarmonyOS
 
-面向 HarmonyOS PC（2in1 / API 26）的桌面增强发行版与上游同步工具链，版本直接对齐 Google Antigravity 桌面稳定版（当前：`2.43.1`）。
+> 面向 **鸿蒙 PC / 平板（HarmonyOS）** 的 Google Antigravity 深度增强与原生化重构版。
 
-## 核心特性
+ArkGravity 旨在让鸿蒙 PC 用户获得与 Google 官方桌面端一致、且深度融合鸿蒙系统原生能力的 AI 编程与智能体工作台体验。
 
-- **正式稳定通道（Stable）**：将 `dist/paths.js` 切换为官方稳定通道目录 `antigravity`，并在 `harmony.cjs` 启动时原子完成 `antigravity-dev → antigravity` 一次性无损迁移（完整保留对话历史、登录态与插件）。
-- **直接同步 Google 上游**：内置 `sync_google_upstream.sh`，基于 `patchelf` 重定位 Google 官方 Linux ARM64 包中的 `language_server` 至鸿蒙 glibc 兼容加载器（`agloader.bin` + 7 个 `libag*.so`），无需长期依赖第三方移植包更新节奏。
-- **4 幕 WebGL2 开屏动画与一镜到底**：周期表 → Gemini 星标 → 官方彩色 A 标，`clearLogo → logoCleared` 零双影握手，飞行过渡期间彩色平滑过渡至主页主题色。
-- **Claude Studio UI 与窗口体验**：深色中性主题、彻底隐藏顶部冗余菜单栏（禁用 `Alt` 呼出，保留全部快捷键）、`ohos.ability.window.isMaximize: true` 首帧全屏冷启动与原生窗口记忆修复。
-- **运行环境增强**：`tool-env.cjs` 自动注入 `--jitless` 至 `NODE_OPTIONS`。
-- **应用内更新检查**：非阻塞后台检查 `geoqypm-bit/arkgravity` 最新 Releases（建议每月 1~2 次跟进稳定版）。
-- **品牌避嫌重命名**：窗口标题、页面标题、侧栏品牌文案、发行包名与独立 `bundleName` 统一为 **ArkGravity**（`com.geohaprr.arkgravityohos`，通过等长替换 `module.json`、`pack.info` 及 `ets/modules.abc` 全部 277 处引用并重算 Panda Adler32 校验和，可与旧版 `com.example.antigravityhmpc` 共存安装）。
+---
 
-## DevBox MCP 接入指南
+## 项目定位与演进说明
 
-受限于鸿蒙 PC 沙箱与签名策略，推荐通过 **DevBox MCP** 安全调用 DevBox 管理的 Python / Java / Rust / Go / Clang / HarmonyBrew：
+本项目**并非从零编写的独立客户端**，而是在以下两项优秀工作的基础上进行的**深度二进制工程化重构与原生能力扩展**：
 
-1. 打开 DevBox 客户端，开启右上角 **MCP** 服务（默认 `http://127.0.0.1:18765/mcp`）。
-2. 在 `~/.gemini/config/mcp_config.json` 中写入：
+1. **官方上游**：对齐 **Google Antigravity 桌面稳定版**（当前对齐 `v2.43.1`）。
+2. **鸿蒙移植基线**：基于开发者 **CHSY** 发布于 [HAP Store](https://sydxky.cn/detail.php?id=1840) 的早期鸿蒙移植版（`Antigravity v0.1.16`，包名 `com.example.antigravityhmpc`）。
 
-```json
-{
-  "mcpServers": {
-    "devbox": {
-      "url": "http://127.0.0.1:18765/mcp"
-    }
-  }
-}
-```
+由于未能获取原移植版工程源码，本项目的所有功能增强、权限打通、原生 CUA 操控桥接、UI 改造、包名解耦及上游对齐，均在 HAP 二进制与运行时层面独立研究、编写补丁并完成实机验证。
 
-## 使用方式
+---
 
-### 1. 直接安装 Releases 成品包
+## 核心特性与增强对比
 
-从 [Releases](https://github.com/geoqypm-bit/arkgravity/releases) 下载对应版本的未签名 `.hap`，重新签名后安装（`versionCode: 2043003`，可平滑覆盖旧版 `0.1.16` / `2043001` / `2043002`）。
+| 维度 | 原移植基线（v0.1.16） | ArkGravity（v2.43.1） |
+| :--- | :--- | :--- |
+| **系统原生权限** | 仅支持有限的基础目录与通知/剪贴板，部分能力无法实际调用 | **全套原生权限打通并实机可用**：通知、相机、麦克风、全盘公共目录/桌面/文档/下载、剪贴板、设备发现与连接、截屏、辅助操作 |
+| **鸿蒙专属配置** | 无独立控制面板 | 左下角新增 **「鸿蒙能力」本机能力中心**，一站式管理权限、目录、防休眠、一键截屏与 MCP |
+| **本机屏幕操控（CUA）** | 不支持 | 内置原生 `ark-cua` / `ark-cua-napi` / `ark-cua-mcp`，支持真实截屏与屏幕操控 |
+| **MCP 与生态互联** | 需手动折腾 | 内置 **DevBox MCP** 与 **鸿蒙浏览器 CDP（9222）** 一键接入管理与工具链自检 |
+| **界面与桌面体验** | 保留冗余菜单栏、基础默认启动 | 隐藏冗余顶部菜单栏（保留全部快捷键）、多幕式开屏动画与一镜到底、双工作台布局与完整桌面偏好 |
+| **包名与上游对齐** | 固定旧版包名 `com.example.antigravityhmpc` | 独立包名 `com.geohapr.arkgravityohos`（**可与原版共存**），版本号与上游组件对齐 Google 官方稳定版 |
 
-### 2. 对现有鸿蒙 `.hap` 一键重打补丁
+---
 
-```bash
-chmod +x apply_patch.sh sync_google_upstream.sh
-./apply_patch.sh /path/to/Antigravity_0.1.16.hap
+## 核心能力一览
 
-# 可选：测试桌面目录与剪贴板扩展权限
-./apply_patch.sh /path/to/Antigravity_0.1.16.hap --extra-perms
-```
+### 1. 鸿蒙 PC 本机能力中心（「鸿蒙能力」）
+点击应用左下角的 **「鸿蒙能力」** 即可呼出专为鸿蒙 PC 设计的原生管理面板：
+* **权限状态与一键授权**：实时显示全盘公共目录、桌面、文档、下载、麦克风、摄像头、屏幕捕获、剪贴板的真实读写与授权状态，支持一键跳转鸿蒙系统权限页。
+* **桌面效率与保活**：提供一键截屏并复制到剪贴板、长任务防休眠开关，以及文档 / 桌面 / 下载 / 截屏目录 / `~/.gemini` 快捷跳转。
+* **内置工具链自检**：自动检测本机 `node`、`npm`、`python3`、`git`、`rg`、`curl`、`bash`、`chrome-devtools-mcp` 及 `ark-cua` 全套组件状态。
 
-### 3. 直接同步 Google 官方 Linux ARM64 新稳定版（在 HiShell 执行）
+### 2. 原生电脑控制（CUA）与 MCP 直连
+* **本机电脑控制（CUA）**：通过原生二进制与鸿蒙辅助操作/截屏权限协作，赋予智能体在鸿蒙桌面直接“看屏”与“操作”的能力。
+* **本机服务直连（MCP）**：支持快速接入 `DevBox MCP`（`http://127.0.0.1:39765/mcp`）与鸿蒙浏览器远程调试 `CDP`（`http://127.0.0.1:9222`），配置后重启应用即可生效。
 
-```bash
-./sync_google_upstream.sh \
-  /path/to/base_ohos.hap \
-  /path/to/antigravity-linux-arm64.tar.gz \
-  2.44.0 2044000
-```
+### 3. 版本号命名规则
+为了清晰区分上游更新与鸿蒙端独立优化，本项目采用以下版本规则：
+* **主版本号（如 `v2.43.1`）**：严格跟随 Google Antigravity 官方桌面稳定版版本号。
+* **补丁版本号（如 `v2.43.1-patch1`）**：代表基于同一上游版本进行的鸿蒙端独立优化、体验改进与 Bug 修复。
 
-依赖：`patchelf`、`node`、`python3`、`tar`（`.deb` 另需 `dpkg-deb` 或 `ar`）。
+---
 
-## 致谢与免责声明
+## 安装与使用指南
 
-- 感谢原鸿蒙移植作者 **CHSY** 的早期 glibc 加载器与打包方案灵感，原发布页：https://sydxky.cn/detail.php?id=1840 （基线 `0.1.16`）。
-- 感谢 **Google Antigravity** 团队。
-- 本项目仅用于个人学习与技术交流，所有重打包 `.hap` 均不含原始签名，请勿用于商业用途。
+### 环境要求
+* **设备架构**：鸿蒙 PC / 平板（`arm64-v8a`）
+* **系统版本**：HarmonyOS API 26 及以上
+
+### 安装步骤
+1. 前往本仓库右侧 [**Releases**](https://github.com/geoqypm-bit/arkgravity/releases) 页面，下载最新版的未签名安装包（如 `ArkGravity_2.43.1_ohos.hap`）。
+2. 使用你常用的鸿蒙自签名工具对 `.hap` 包进行签名并安装。
+   * **共存说明**：ArkGravity 使用独立包名 `com.geohapr.arkgravityohos`，与原移植版 `com.example.antigravityhmpc` 互不冲突，可同时安装。
+   * **升级说明**：后续更新 ArkGravity 时，请务必使用**同一张签名证书直接覆盖安装**，切勿先卸载，否则会清空本地对话与配置数据。
+3. 首次打开后，点击左下角 **「鸿蒙能力」**，按需开启文件、截屏、辅助操作等权限即可完整体验全部功能。
+
+---
+
+## 致谢与溯源（Credits）
+
+* **Google LLC**：感谢 Google 打造了优秀的 Antigravity 客户端，上游核心程序与相关商标版权均归 Google LLC 所有。
+* **CHSY（原鸿蒙移植作者）**：特别致谢开发者 **CHSY** 率先完成了 Antigravity 到鸿蒙平台的移植并在 [HAP Store（详情页）](https://sydxky.cn/detail.php?id=1840) 分享了 `v0.1.16` 移植版。没有 CHSY 搭建的底层移植基线，就没有今天的 ArkGravity。请大家在体验本增强版的同时，也不要忘记原作者的开创性贡献。
+
+---
+
+## 免责与版权声明（Disclaimer）
+
+1. **非官方声明**：本项目（ArkGravity）为个人爱好者发起的非商业性社区技术研究与增强项目，与 **Google LLC** 及原移植作者 **CHSY** 均无任何官方隶属、授权或合作关系。
+2. **用途限制**：本仓库提供的补丁脚本、文档及发行包仅供技术学习、鸿蒙桌面生态兼容性研究与个人交流使用，**严禁用于任何商业用途或二次倒卖**。
+3. **权限与安全提示**：本软件包含本机文件访问、截屏及辅助操作（CUA）等高权限能力，所有权限均由鸿蒙系统原生弹窗交由用户自主授予与随时撤销。请在使用智能体自动操作本机前充分了解风险，妥善保管个人敏感数据与 API 凭据，因不当操作产生的数据损失需由使用者自行承担。
+4. **侵权与下架处理**：本项目完全尊重上游软件及原移植作者的知识产权与劳动成果。如果 Google 官方或原移植作者 CHSY 认为本项目存在任何不当之处或希望停止分发，请通过 GitHub Issues 或邮件联系我，我将在收到通知后**第一时间配合修改或彻底删除相关内容**。
