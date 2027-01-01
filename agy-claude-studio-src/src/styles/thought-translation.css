@@ -71,14 +71,14 @@
 
 .ag-cs-thought-tr-btn.is-active {
   opacity: 0.92;
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 9%, transparent);
-  color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 82%, var(--muted-foreground, #7a7770));
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 9%, transparent);
+  color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 82%, var(--muted-foreground, #7a7770));
 }
 
 .ag-cs-thought-tr-btn.is-active:hover:not(:disabled) {
   opacity: 1;
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 14%, transparent);
-  color: var(--ag-cs-accent, var(--primary, #d97757));
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 14%, transparent);
+  color: var(--ag-cs-accent, var(--primary, #2F71E3));
 }
 
 .ag-cs-thought-tr-btn.is-thinking {
@@ -103,8 +103,8 @@
   width: 9px;
   height: 9px;
   border-radius: 50%;
-  border: 1.4px solid color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 26%, transparent);
-  border-top-color: var(--ag-cs-accent, var(--primary, #d97757));
+  border: 1.4px solid color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 26%, transparent);
+  border-top-color: var(--ag-cs-accent, var(--primary, #2F71E3));
   animation: ag-cs-thought-spin 0.72s linear infinite;
   flex-shrink: 0;
 }
@@ -192,7 +192,7 @@
 }
 
 .ag-cs-thought-tr-badge.is-ai {
-  color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 74%, var(--muted-foreground, #7a7770));
+  color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 74%, var(--muted-foreground, #7a7770));
 }
 
 .ag-cs-thought-tr-sep {

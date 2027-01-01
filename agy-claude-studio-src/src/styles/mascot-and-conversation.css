@@ -169,7 +169,7 @@ html[data-ag-cs-style][data-ag-cs-working-dots="on"] .ag-cs-working-dots {
   flex-shrink: 0;
   order: -1;
   margin-right: 6px;
-  color: var(--ag-cs-accent, #d97757);
+  color: var(--ag-cs-accent, #2F71E3);
   pointer-events: none;
   user-select: none;
   animation: ag-cs-working-dots-in 160ms ease-out;

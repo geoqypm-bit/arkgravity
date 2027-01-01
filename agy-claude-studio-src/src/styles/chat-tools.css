@@ -310,8 +310,8 @@ html[data-ag-cs-style][data-ag-cs-glass="on"] .ag-cs-script-chat-card {
   font-weight: 550;
   padding: 1px 7px;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--ag-cs-accent, #d97757) 13%, transparent);
-  color: var(--ag-cs-accent, #d97757);
+  background: color-mix(in srgb, var(--ag-cs-accent, #2F71E3) 13%, transparent);
+  color: var(--ag-cs-accent, #2F71E3);
   white-space: nowrap;
   flex-shrink: 0;
 }
@@ -495,7 +495,7 @@ html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container::before 
   margin-bottom: -136px;
   flex-shrink: 0;
   pointer-events: none;
-  background-color: var(--ag-cs-accent, #d97757);
+  background-color: var(--ag-cs-accent, #2F71E3);
   -webkit-mask-image: var(--ag-cs-halo-mask);
   mask-image: var(--ag-cs-halo-mask);
   -webkit-mask-size: 100% 100%;
@@ -522,9 +522,9 @@ html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container > svg.fl
   background-position: center !important;
   background-repeat: no-repeat !important;
   background-size: 84% !important;
-  border: 2px solid color-mix(in srgb, var(--ag-cs-accent, #d97757) 26%, transparent) !important;
+  border: 2px solid color-mix(in srgb, var(--ag-cs-accent, #2F71E3) 26%, transparent) !important;
   border-radius: 50% !important;
-  box-shadow: 0 14px 34px color-mix(in srgb, var(--ag-cs-accent, #d97757) 18%, transparent) !important;
+  box-shadow: 0 14px 34px color-mix(in srgb, var(--ag-cs-accent, #2F71E3) 18%, transparent) !important;
   overflow: visible !important;
   animation: none !important;
 }
@@ -536,7 +536,7 @@ html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container > svg.fl
   display: none !important;
 }
 html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] .ripple-container > .ripple {
-  border-color: color-mix(in srgb, var(--ag-cs-accent, #d97757) 42%, transparent) !important;
+  border-color: color-mix(in srgb, var(--ag-cs-accent, #2F71E3) 42%, transparent) !important;
 }
 @media (prefers-reduced-motion: reduce) {
   html[data-ag-cs-style][data-ag-cs-gemini-loader="on"] [data-ag-cs-gemini-loader-host="1"]::before,

@@ -111,7 +111,7 @@ STATIC_BASE_CONFIG = {
     "workedForSummary": True,
     "mascot": "off",
     "workingDots": True,
-    "logoInk": "accent",
+    "logoInk": "original",
     "pinRightPane": "off",
     "usageStatsEnabled": True,
     "inlineStats": True,
@@ -555,7 +555,7 @@ const __agMountAmbientStage = () => {{
           return [parseInt(h.slice(0,2),16), parseInt(h.slice(2,4),16), parseInt(h.slice(4,6),16)];
         }}
       }}
-      const m = raw.match(/rgba?\((\d+)[,\s]+(\d+)[,\s]+(\d+)/i);
+      const m = raw.match(/rgba?\\((\\d+)[,\\s]+(\\d+)[,\\s]+(\\d+)/i);
       if (m) return [parseInt(m[1],10), parseInt(m[2],10), parseInt(m[3],10)];
     }} catch {{}}
     return [66, 133, 244];
@@ -1542,10 +1542,41 @@ def build_brand_relabel_js() -> str:
     }
   }
 
+  function upgradeHomeGreetingLogo() {
+    try {
+      const marks = document.querySelectorAll('[data-testid="home-greeting"] .home-greeting-mark');
+      for (const mark of marks) {
+        if (mark.getAttribute('data-ag-official-logo') === '1') continue;
+        mark.setAttribute('data-ag-official-logo', '1');
+        mark.style.webkitMaskImage = 'none';
+        mark.style.maskImage = 'none';
+        mark.style.background = 'transparent';
+        mark.style.backgroundImage = 'none';
+        mark.style.color = 'inherit';
+        mark.innerHTML =
+          '<svg viewBox="0 0 180 180" width="24" height="24" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" style="display:block;width:100%;height:100%;overflow:visible;">' +
+          '<defs>' +
+          '<clipPath id="ag-hm-clip"><path d="M144.248 149.062C151.748 154.688 162.998 150.938 152.685 140.625C121.748 110.625 128.31 28.125 89.8727 28.125C51.4352 28.125 57.9977 110.625 27.0602 140.625C15.8102 151.875 27.9977 154.688 35.4977 149.062C64.5602 129.375 62.6852 94.6875 89.8727 94.6875C117.06 94.6875 115.185 129.375 144.248 149.062Z"/></clipPath>' +
+          '<linearGradient id="ag-hm-base" x1="18%" y1="90%" x2="82%" y2="12%"><stop offset="0%" stop-color="#3b82f6"/><stop offset="50%" stop-color="#2563eb"/><stop offset="100%" stop-color="#3b82f6"/></linearGradient>' +
+          '<radialGradient id="ag-hm-grn" cx="35%" cy="42%" r="34%"><stop offset="0%" stop-color="rgba(52,168,83,0.92)"/><stop offset="100%" stop-color="rgba(52,168,83,0)"/></radialGradient>' +
+          '<radialGradient id="ag-hm-yel" cx="44%" cy="16%" r="36%"><stop offset="0%" stop-color="rgba(251,188,5,1)"/><stop offset="100%" stop-color="rgba(251,188,5,0)"/></radialGradient>' +
+          '<radialGradient id="ag-hm-red" cx="62%" cy="16%" r="42%"><stop offset="0%" stop-color="rgba(234,67,53,1)"/><stop offset="100%" stop-color="rgba(234,67,53,0)"/></radialGradient>' +
+          '</defs>' +
+          '<g clip-path="url(#ag-hm-clip)">' +
+          '<rect width="180" height="180" fill="url(#ag-hm-base)"/>' +
+          '<rect width="180" height="180" fill="url(#ag-hm-grn)"/>' +
+          '<rect width="180" height="180" fill="url(#ag-hm-yel)"/>' +
+          '<rect width="180" height="180" fill="url(#ag-hm-red)"/>' +
+          '</g></svg>';
+      }
+    } catch {}
+  }
+
   function run() {
     scheduled = false;
     try {
       relabelTitle();
+      upgradeHomeGreetingLogo();
       if (document.body) relabelNode(document.body);
     } catch {}
   }
@@ -1997,6 +2028,35 @@ html[data-ag-cs-style][data-ag-cs-home="studio"] .ag-cs-home-panel-seat {
 html[data-ag-cs-style][data-ag-cs-home="studio"] .ag-cs-home-panel {
   margin-left: auto !important;
   margin-right: auto !important;
+}
+/* Apple-style borderless rounded sidebar (removes misaligned outer ring on + 新建对话) */
+html[data-ag-cs-style] [data-testid="new-conversation-button"],
+html[data-ag-cs-style] div:has(> [data-testid="new-conversation-button"]) {
+  border: none !important;
+  outline: none !important;
+  box-shadow: none !important;
+}
+html[data-ag-cs-style] [data-testid="new-conversation-button"],
+html[data-ag-cs-style] [data-testid="automations-button"],
+html[data-ag-cs-style] [data-testid="conversation-row-sidebar"],
+html[data-ag-cs-style] button[data-testid="project-header"] {
+  border-radius: 10px !important;
+}
+html[data-ag-cs-style] [data-testid="new-conversation-button"]:hover,
+html[data-ag-cs-style] [data-testid="automations-button"]:hover,
+html[data-ag-cs-style] [data-testid="conversation-row-sidebar"]:hover,
+html[data-ag-cs-style] button[data-testid="project-header"]:hover {
+  background: color-mix(in srgb, var(--foreground, #ffffff) 7%, transparent) !important;
+}
+/* Official multi-color Home AGY mark: never override with monochrome currentColor */
+html[data-ag-cs-style] [data-testid="home-greeting"] .home-greeting-mark[data-ag-official-logo="1"] {
+  -webkit-mask-image: none !important;
+  mask-image: none !important;
+  background: transparent !important;
+  width: 24px !important;
+  height: 24px !important;
+  min-width: 24px !important;
+  min-height: 24px !important;
 }
 
 /* Keep inner home & conversation wrappers transparent so middle-layer #ag-ambient-stage shines through */
@@ -2547,27 +2607,55 @@ def build_splash_snippet(is_preview: bool = False) -> str:
             morphProg = makeProgram(
               'attribute vec2 aPos; uniform vec2 uRes; uniform float uScale; uniform vec2 uOffsetPx; varying vec2 vP;' +
               'void main() {' +
-              '  vP = aPos * 1.48;' +
+              '  vP = aPos * 1.26;' +
               '  vec2 clip = (vP * uScale + uOffsetPx) / (uRes * 0.5);' +
               '  gl_Position = vec4(clip.x, clip.y, 0.0, 1.0);' +
               '}',
               'precision highp float;' +
               'varying vec2 vP;' +
               'uniform float uMorph; uniform float uAlpha; uniform float uBloomFill; uniform float uGlint; uniform float uSheenPhase; uniform sampler2D uArchTex;' +
-              'float star2D(vec2 p, float pExp, float radius) {' +
-              '  vec2 ap = abs(p) + vec2(0.0001);' +
-              '  return pow(pow(ap.x, pExp) + pow(ap.y, pExp), 1.0 / pExp) - radius;' +
+              'float smin(float a, float b, float k) {' +
+              '  float h = clamp(0.5 + 0.5 * (b - a) / k, 0.0, 1.0);' +
+              '  return mix(b, a, h) - k * h * (1.0 - h);' +
               '}' +
-              'float domeZ(vec2 p, float peakH, float sigma2) {' +
-              '  return peakH * exp(-dot(p, p) / sigma2);' +
+              'float sdCap(vec3 p, vec3 a, vec3 b, float r1, float r2) {' +
+              '  vec3 pa = p - a, ba = b - a;' +
+              '  float h = clamp(dot(pa, ba) / max(dot(ba, ba), 0.00001), 0.0, 1.0);' +
+              '  return length(pa - ba * h) - mix(r1, r2, h);' +
               '}' +
-              'vec3 rotX(vec3 p, float a) {' +
-              '  float c = cos(a), s = sin(a);' +
-              '  return vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c);' +
+              'vec3 rotX(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x, p.y * c - p.z * s, p.y * s + p.z * c); }' +
+              'vec3 rotY(vec3 p, float a) { float c = cos(a), s = sin(a); return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c); }' +
+              'vec3 legPt(float sx, float sz, float t, float apexY, vec3 c1, vec3 c2, vec3 ft) {' +
+              '  float mt = 1.0 - t;' +
+              '  float b0 = mt * mt * mt, b1 = 3.0 * mt * mt * t, b2 = 3.0 * mt * t * t, b3 = t * t * t;' +
+              '  return vec3(b1 * sx * c1.x + b2 * sx * c2.x + b3 * sx * ft.x, b0 * apexY + b1 * c1.y + b2 * c2.y + b3 * ft.y, b1 * sz * c1.z + b2 * sz * c2.z + b3 * sz * ft.z);' +
               '}' +
-              'vec3 rotY(vec3 p, float a) {' +
-              '  float c = cos(a), s = sin(a);' +
-              '  return vec3(p.x * c + p.z * s, p.y, -p.x * s + p.z * c);' +
+              'float sdArchLeg(vec3 p, float sx, float sz, float apexY, vec3 c1, vec3 c2, vec3 ft, float rA, float rF) {' +
+              '  vec3 p0 = vec3(0.0, apexY, 0.0);' +
+              '  vec3 p1 = legPt(sx, sz, 0.35, apexY, c1, c2, ft);' +
+              '  vec3 p2 = legPt(sx, sz, 0.70, apexY, c1, c2, ft);' +
+              '  vec3 p3 = vec3(sx * ft.x, ft.y, sz * ft.z);' +
+              '  float r1 = mix(rA, rF, 0.30), r2 = mix(rA, rF, 0.68);' +
+              '  return min(sdCap(p, p0, p1, rA, r1), min(sdCap(p, p1, p2, r1, r2), sdCap(p, p2, p3, r2, rF)));' +
+              '}' +
+              'float sdArchCanopy(vec3 pIn, float apexY, vec3 c1, vec3 c2, vec3 ft, float pitch, float yaw, float spinZ, float rA, float rF, float smK) {' +
+              '  vec3 p = rotY(rotX(pIn, -pitch), yaw);' +
+              '  if (spinZ > 0.001) p = rotY(p, spinZ);' +
+              '  float d0 = sdArchLeg(p, -1.0,  1.0, apexY, c1, c2, ft, rA, rF);' +
+              '  float d1 = sdArchLeg(p,  1.0,  1.0, apexY, c1, c2, ft, rA, rF);' +
+              '  float d2 = sdArchLeg(p, -1.0, -1.0, apexY, c1, c2, ft, rA, rF);' +
+              '  float d3 = sdArchLeg(p,  1.0, -1.0, apexY, c1, c2, ft, rA, rF);' +
+              '  float d = smin(smin(d0, d1, smK), smin(d2, d3, smK), smK * 0.92);' +
+              '  float dCrown = length(vec3(p.x, (p.y - apexY) * 1.04, p.z)) - rA * 1.02;' +
+              '  return smin(d, dCrown, 0.16);' +
+              '}' +
+              'vec3 canopyGrad(vec3 p, float apexY, vec3 c1, vec3 c2, vec3 ft, float pitch, float yaw, float spinZ, float rA, float rF, float smK) {' +
+              '  vec2 e = vec2(0.008, 0.0);' +
+              '  return normalize(vec3(' +
+              '    sdArchCanopy(p + e.xyy, apexY, c1, c2, ft, pitch, yaw, spinZ, rA, rF, smK) - sdArchCanopy(p - e.xyy, apexY, c1, c2, ft, pitch, yaw, spinZ, rA, rF, smK),' +
+              '    sdArchCanopy(p + e.yxy, apexY, c1, c2, ft, pitch, yaw, spinZ, rA, rF, smK) - sdArchCanopy(p - e.yxy, apexY, c1, c2, ft, pitch, yaw, spinZ, rA, rF, smK),' +
+              '    sdArchCanopy(p + e.yyx, apexY, c1, c2, ft, pitch, yaw, spinZ, rA, rF, smK) - sdArchCanopy(p - e.yyx, apexY, c1, c2, ft, pitch, yaw, spinZ, rA, rF, smK)' +
+              '  ));' +
               '}' +
               'vec3 starColor(vec2 q) {' +
               '  vec3 gBlue = vec3(0.259, 0.522, 0.957); vec3 gRed = vec3(0.918, 0.263, 0.208);' +
@@ -2579,40 +2667,14 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '  c = mix(c, gBlue, smoothstep(0.82, 0.0, length(q - vec2(0.58, 0.02))) * 0.78);' +
               '  return c;' +
               '}' +
-              'float sdMembrane(vec3 q, float pExp, float radius, float peakH, float sigma2, float thick, float spin, float xScale, float yScale) {' +
-              '  float cs = cos(spin), sn = sin(spin);' +
-              '  vec2 r = vec2(q.x * cs - q.y * sn, q.x * sn + q.y * cs);' +
-              '  vec2 p2 = vec2(r.x / xScale, r.y / yScale);' +
-              '  float d2 = star2D(p2, pExp, radius);' +
-              '  float zSurf = domeZ(p2, peakH, sigma2) - 0.50 * peakH;' +
-              '  float localThick = thick * mix(1.0, 0.58, clamp(length(p2), 0.0, 1.0));' +
-              '  float dz = abs(q.z - zSurf) - localThick;' +
-              '  vec2 w = vec2(d2 * 0.72, dz);' +
-              '  return length(max(w, 0.0)) + min(max(w.x, w.y), 0.0) - 0.036;' +
-              '}' +
-              'vec3 membraneGrad(vec3 p, float pExp, float radius, float peakH, float sigma2, float thick, float spin, float xScale, float yScale) {' +
-              '  vec2 e = vec2(0.008, 0.0);' +
-              '  return normalize(vec3(' +
-              '    sdMembrane(p + e.xyy, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.xyy, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale),' +
-              '    sdMembrane(p + e.yxy, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.yxy, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale),' +
-              '    sdMembrane(p + e.yyx, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale) - sdMembrane(p - e.yyx, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale)' +
-              '  ));' +
-              '}' +
-              'vec3 archColor(vec3 hp, float peakH) {' +
-              '  vec3 gDeepBlue = vec3(0.043, 0.490, 1.000);' +
-              '  vec3 gMidBlue = vec3(0.118, 0.533, 1.000);' +
-              '  vec3 gRoyal = vec3(0.184, 0.420, 0.965);' +
-              '  vec3 gGreenGold = vec3(0.28, 0.78, 0.44);' +
-              '  vec3 gOrange = vec3(1.00, 0.56, 0.08);' +
-              '  vec3 gRed = vec3(0.96, 0.25, 0.16);' +
-              '  float hNorm = clamp((hp.z + 0.50 * peakH) / max(peakH, 0.001), 0.0, 1.0);' +
-              '  vec3 body = mix(gDeepBlue, gMidBlue, smoothstep(-0.7, 0.7, hp.x));' +
-              '  body = mix(body, gRoyal, smoothstep(0.0, 0.85, hp.x) * 0.45);' +
-              '  float crown = smoothstep(0.56, 0.96, hNorm);' +
-              '  float shift = clamp((hNorm - 0.54) / 0.46 - hp.x * 0.35, 0.0, 1.0);' +
-              '  vec3 warm = mix(gGreenGold, gOrange, smoothstep(0.15, 0.58, shift));' +
-              '  warm = mix(warm, gRed, smoothstep(0.55, 0.96, shift));' +
-              '  return mix(body, warm, crown);' +
+              'vec3 archColor(vec3 hp) {' +
+              '  float bx = (hp.x + 1.0) * 0.5;' +
+              '  float by = (1.0 - hp.y) * 0.5;' +
+              '  vec3 c = mix(vec3(0.11, 0.45, 0.97), vec3(0.23, 0.52, 0.97), smoothstep(0.0, 1.0, bx));' +
+              '  c = mix(c, vec3(0.204, 0.659, 0.325), (1.0 - smoothstep(0.0, 0.27, length(vec2(bx - 0.36, by - 0.30)))) * 0.85);' +
+              '  c = mix(c, vec3(0.984, 0.737, 0.020), 1.0 - smoothstep(0.0, 0.32, length(vec2(bx - 0.45, by - 0.16))));' +
+              '  c = mix(c, vec3(0.918, 0.263, 0.208), 1.0 - smoothstep(0.0, 0.36, length(vec2(bx - 0.58, by - 0.16))));' +
+              '  return c;' +
               '}' +
               'void main() {' +
               '  if (uAlpha <= 0.005) discard;' +
@@ -2630,59 +2692,58 @@ def build_splash_snippet(is_preview: bool = False) -> str:
               '    gl_FragColor = vec4(c * a, a);' +
               '    return;' +
               '  }' +
+              '  float starD = pow(pow(abs(vP.x) + 0.0001, 0.56) + pow(abs(vP.y) + 0.0001, 0.56), 1.0 / 0.56) - 0.96;' +
+              '  float starA = 1.0 - smoothstep(-0.015, 0.015, starD);' +
+              '  vec3 starC = starColor(vP) + vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.65;' +
               '  if (m <= 0.001) {' +
-              '    float starD = star2D(vP, 0.56, 0.96);' +
-              '    float starA = 1.0 - smoothstep(-0.014, 0.014, starD);' +
               '    float a = starA * uAlpha * bloomMask;' +
               '    if (a <= 0.004) discard;' +
-              '    vec3 starC = starColor(vP) + vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.65;' +
               '    gl_FragColor = vec4(starC * a, a);' +
               '    return;' +
               '  }' +
-              '  float rise = smoothstep(0.0, 0.55, m);' +
-              '  float settle = smoothstep(0.55, 0.90, m);' +
-              '  float pExp = mix(0.56, 0.72, smoothstep(0.0, 0.65, m));' +
-              '  float radius = mix(0.96, 1.26, rise);' +
-              '  float peakH = mix(0.0, 1.76, rise) - 0.02 * settle;' +
-              '  float sigma2 = mix(0.58, 0.44, rise);' +
-              '  float thick = mix(0.045, 0.135, smoothstep(0.05, 0.45, m));' +
-              '  float spin = 0.78539816 * smoothstep(0.04, 0.44, m);' +
-              '  float xScale = mix(1.0, 1.02, smoothstep(0.45, 0.90, m));' +
-              '  float yScale = mix(1.0, 0.24, smoothstep(0.48, 0.88, m));' +
-              '  float pitch = 1.52 * smoothstep(0.06, 0.64, m);' +
-              '  float yaw = 0.26 * sin(clamp((m - 0.08) / 0.78, 0.0, 1.0) * 3.14159265);' +
-              '  vec3 ro = vec3(vP.x, vP.y, 4.0);' +
-              '  vec3 rd = normalize(vec3(vP.x * 0.10, vP.y * 0.10, -1.0));' +
-              '  ro = rotY(rotX(ro, pitch), yaw);' +
-              '  rd = rotY(rotX(rd, pitch), yaw);' +
+              '  float rise = smoothstep(0.0, 0.44, m);' +
+              '  float fuse = smoothstep(0.48, 0.88, m);' +
+              '  float apexY = mix(0.14, 0.585, rise);' +
+              '  float footY = mix(-0.04, -0.715, rise);' +
+              '  float footX = mix(0.76, 0.75, rise) + 0.06 * fuse;' +
+              '  float legSpread = sin(clamp(m / 0.88, 0.0, 1.0) * 3.14159265);' +
+              '  float zF = legSpread * (1.0 - fuse * 0.99);' +
+              '  vec3 c1 = vec3(mix(0.26, 0.24, rise) + 0.02 * fuse, mix(0.10, 0.46, rise), 0.18 * zF);' +
+              '  vec3 c2 = vec3(mix(0.50, 0.36, rise) + 0.04 * fuse, mix(0.02, -0.34, rise), 0.36 * zF);' +
+              '  vec3 ft = vec3(footX, footY, 0.58 * zF);' +
+              '  float pitch = mix(1.50, 0.0, smoothstep(0.05, 0.48, m));' +
+              '  float yaw = 0.22 * sin(clamp((m - 0.08) / 0.78, 0.0, 1.0) * 3.14159265) * (1.0 - fuse * 0.96);' +
+              '  float spinZ = 0.78539816 * (1.0 - smoothstep(0.0, 0.36, m));' +
+              '  float rA = mix(0.22, 0.235, rise);' +
+              '  float rF = mix(0.068, 0.094, smoothstep(0.0, 0.52, m));' +
+              '  float smK = mix(0.28, 0.24, rise) * (1.0 - fuse * 0.45);' +
+              '  vec3 ro = vec3(vP.x, vP.y, 3.2);' +
+              '  vec3 rd = vec3(0.0, 0.0, -1.0);' +
               '  float tHit = 0.0; float hit = 0.0;' +
-              '  for (int i = 0; i < 72; i++) {' +
+              '  for (int i = 0; i < 44; i++) {' +
               '    vec3 rp = ro + rd * tHit;' +
-              '    float d = sdMembrane(rp, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale);' +
-              '    if (d < 0.007) { hit = 1.0; break; }' +
-              '    tHit += max(d * 0.55 * min(xScale, yScale), 0.008);' +
-              '    if (tHit > 7.5) break;' +
+              '    float d = sdArchCanopy(rp, apexY, c1, c2, ft, pitch, yaw, spinZ, rA, rF, smK);' +
+              '    if (d < 0.005) { hit = 1.0; break; }' +
+              '    tHit += max(d * 0.82, 0.012);' +
+              '    if (tHit > 6.4) break;' +
               '  }' +
-              '  vec4 outCol = vec4(0.0);' +
+              '  vec4 canopyOut = vec4(0.0);' +
               '  if (hit > 0.5) {' +
               '    vec3 hp = ro + rd * tHit;' +
-              '    vec3 N = membraneGrad(hp, pExp, radius, peakH, sigma2, thick, spin, xScale, yScale);' +
-              '    vec3 L = normalize(vec3(-0.30, 0.52, 0.80));' +
-              '    float hNorm = clamp((hp.z + 0.50 * peakH) / max(peakH, 0.001), 0.0, 1.0);' +
-              '    float diff = 0.80 + 0.20 * clamp(dot(N, L), 0.0, 1.0);' +
-              '    float ao = 0.86 + 0.14 * smoothstep(0.0, 0.5, hNorm);' +
-              '    float cs = cos(spin), sn = sin(spin);' +
-              '    vec2 hpR = vec2(hp.x * cs - hp.y * sn, hp.x * sn + hp.y * cs);' +
-              '    vec2 p2 = vec2(hpR.x / xScale, hpR.y / yScale);' +
-              '    float colMix = smoothstep(0.08, 0.42, m);' +
-              '    vec3 baseCol = mix(starColor(p2), archColor(hp, peakH), colMix);' +
-              '    outCol = vec4(baseCol * diff * ao, 1.0);' +
+              '    vec3 N = canopyGrad(hp, apexY, c1, c2, ft, pitch, yaw, spinZ, rA, rF, smK);' +
+              '    vec3 L = normalize(vec3(-0.32, 0.54, 0.78));' +
+              '    float diff = 0.82 + 0.18 * clamp(dot(N, L), 0.0, 1.0);' +
+              '    float colMix = smoothstep(0.06, 0.44, m);' +
+              '    vec3 baseCol = mix(starColor(hp.xy), archColor(hp), colMix);' +
+              '    canopyOut = vec4(baseCol * diff, 1.0);' +
               '  }' +
-              '  float wArch = smoothstep(0.84, 0.97, m);' +
+              '  float wStar = 1.0 - smoothstep(0.0, 0.12, m);' +
+              '  float wArch = smoothstep(0.84, 0.96, m);' +
+              '  vec4 outCol = mix(canopyOut, vec4(starC, starA), wStar);' +
               '  outCol = mix(outCol, archTex, wArch);' +
               '  float diag = vP.x * 0.7 + vP.y * 0.7;' +
-              '  outCol.rgb += vec3(1.0, 0.98, 0.94) * exp(-pow(diag - uSheenPhase, 2.0) * 16.0) * 0.10;' +
-              '  outCol.rgb += vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.42;' +
+              '  outCol.rgb += vec3(1.0, 0.98, 0.94) * exp(-pow(diag - uSheenPhase, 2.0) * 16.0) * 0.09;' +
+              '  outCol.rgb += vec3(1.0) * exp(-distC * distC * 7.5) * uGlint * 0.40;' +
               '  float finalA = outCol.a * uAlpha * bloomMask;' +
               '  if (finalA <= 0.004) discard;' +
               '  gl_FragColor = vec4(outCol.rgb * finalA, finalA);' +

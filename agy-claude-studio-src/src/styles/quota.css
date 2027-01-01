@@ -34,13 +34,13 @@
 
 .ag-cs-quota-retry-wrap[data-ag-cs-quota-retry="armed"],
 .ag-cs-quota-retry-wrap[data-ag-cs-quota-retry="verifying"] {
-  color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 78%, var(--foreground, #141413));
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 9%, transparent);
+  color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 78%, var(--foreground, #141413));
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 9%, transparent);
 }
 
 .ag-cs-quota-retry-wrap[data-ag-cs-quota-retry="armed"]:hover,
 .ag-cs-quota-retry-wrap[data-ag-cs-quota-retry="verifying"]:hover {
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 14%, transparent);
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 14%, transparent);
 }
 
 .ag-cs-quota-retry-input {
@@ -74,14 +74,14 @@
 }
 
 .ag-cs-quota-retry-wrap:hover .ag-cs-quota-retry-box {
-  border-color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 68%, transparent);
+  border-color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 68%, transparent);
 }
 
 .ag-cs-quota-retry-input:checked + .ag-cs-quota-retry-box,
 .ag-cs-quota-retry-wrap[data-ag-cs-quota-retry="armed"] .ag-cs-quota-retry-box,
 .ag-cs-quota-retry-wrap[data-ag-cs-quota-retry="verifying"] .ag-cs-quota-retry-box {
-  background: var(--ag-cs-accent, var(--primary, #d97757));
-  border-color: var(--ag-cs-accent, var(--primary, #d97757));
+  background: var(--ag-cs-accent, var(--primary, #2F71E3));
+  border-color: var(--ag-cs-accent, var(--primary, #2F71E3));
 }
 
 .ag-cs-quota-retry-input:checked + .ag-cs-quota-retry-box svg,
@@ -92,7 +92,7 @@
 }
 
 .ag-cs-quota-retry-input:focus-visible + .ag-cs-quota-retry-box {
-  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 38%, transparent);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 38%, transparent);
 }
 
 .ag-cs-quota-retry-text {

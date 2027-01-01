@@ -42,8 +42,6 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian-dark"] > body.light {
   --muted: #1b1e26 !important;
   --muted-foreground: #88929f !important;
   --placeholder: #656e79 !important;
-
-  --primary: #4d6bfe !important;
   --primary-foreground: #f2f7ff !important;
   --link: #8fa4ff !important;
   --error: #ef8585 !important;
@@ -62,11 +60,11 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian-dark"] > body.light {
   --onyx-key: #383b45 !important;
 
   /* Harmonize Claudized-Antigravity accent/caret/selection tokens */
-  --fg-cursor: #4d6bfe !important;
+  --fg-cursor: var(--primary, #4d6bfe) !important;
   --ag-user-bubble: #262b36;
   --ag-composer-border: #2c3038;
   --ag-composer-border-focus: rgba(244, 249, 255, 0.22);
-  --ag-accent-fill: #4d6bfe;
+  --ag-accent-fill: var(--primary, #4d6bfe);
   --ag-accent-fill-hover: #6a84ff;
   --ag-focus: rgba(77, 107, 254, 0.55);
   --ag-selection: rgba(77, 107, 254, 0.28);
@@ -99,7 +97,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian-dark"] > body.light {
   --ag-cs-focus-ring: rgba(244, 249, 255, 0.22);
   --ag-cs-focus-halo: rgba(244, 249, 255, 0.08);
   --ag-cs-composer-shadow: 0 4px 14px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.18);
-  --ag-cs-accent: #4d6bfe;
+  --ag-cs-accent: var(--primary, #4d6bfe);
   --ag-cs-data-ink: #3b6ecf;
   --ag-cs-heat-empty: #41444d;
   --ag-cs-ripple-ink: #88929f;
@@ -110,9 +108,9 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian-dark"] > body.light {
   --ag-cs-effort-xhigh: #b0bfff;
   --ag-cs-tip-bg: #f4f9ff;
   --ag-cs-tip-fg: #13161d;
-  --ag-cs-warn-fg: #c28d40;
-  --ag-cs-warn-border: rgba(217, 155, 56, 0.32);
-  --ag-cs-warn-bg: rgba(217, 155, 56, 0.08);
+  --ag-cs-warn-fg: #f59e0b;
+  --ag-cs-warn-border: rgba(245, 158, 11, 0.38);
+  --ag-cs-warn-bg: rgba(245, 158, 11, 0.10);
   --ag-cs-scroll: rgba(55, 59, 64, 0.9);
   --ag-cs-scroll-hover: rgba(105, 109, 115, 0.9);
 
@@ -122,7 +120,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian-dark"] > body.light {
   --vscode-sideBar-background: #13161d !important;
   --vscode-panel-background: #13161d !important;
   --vscode-titleBar-activeBackground: #13161d !important;
-  --vscode-button-background: #4d6bfe !important;
+  --vscode-button-background: var(--primary, #4d6bfe) !important;
   --vscode-button-hoverBackground: #6a84ff !important;
   --vscode-textLink-foreground: #8fa4ff !important;
 }
@@ -164,8 +162,6 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] > body.light {
   --muted: #f4f5f9 !important;
   --muted-foreground: #646871 !important;
   --placeholder: #8e94a0 !important;
-
-  --primary: #4d6bfe !important;
   --primary-foreground: #fbfcff !important;
   --link: #3b56d9 !important;
   --error: #dc3545 !important;
@@ -184,11 +180,11 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] > body.light {
   --onyx-key: #ffffff !important;
 
   /* Harmonize Claudized-Antigravity accent/caret/selection tokens */
-  --fg-cursor: #4d6bfe !important;
+  --fg-cursor: var(--primary, #4d6bfe) !important;
   --ag-user-bubble: #ecf0ff;
   --ag-composer-border: #d4d8e3;
   --ag-composer-border-focus: rgba(19, 20, 22, 0.22);
-  --ag-accent-fill: #4d6bfe;
+  --ag-accent-fill: var(--primary, #4d6bfe);
   --ag-accent-fill-hover: #3b56d9;
   --ag-focus: rgba(77, 107, 254, 0.55);
   --ag-selection: rgba(77, 107, 254, 0.22);
@@ -221,7 +217,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] > body.light {
   --ag-cs-focus-ring: rgba(19, 20, 22, 0.22);
   --ag-cs-focus-halo: rgba(19, 20, 22, 0.06);
   --ag-cs-composer-shadow: 0 4px 12px rgba(20, 20, 19, 0.04), 0 1px 3px rgba(20, 20, 19, 0.02);
-  --ag-cs-accent: #4d6bfe;
+  --ag-cs-accent: var(--primary, #4d6bfe);
   --ag-cs-data-ink: #3b6ecf;
   --ag-cs-heat-empty: rgba(19, 20, 22, 0.09);
   --ag-cs-ripple-ink: #848892;
@@ -244,7 +240,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] > body.light {
   --vscode-sideBar-background: #f7f9ff !important;
   --vscode-panel-background: #fbfcff !important;
   --vscode-titleBar-activeBackground: #f7f9ff !important;
-  --vscode-button-background: #4d6bfe !important;
+  --vscode-button-background: var(--primary, #4d6bfe) !important;
   --vscode-button-hoverBackground: #3b56d9 !important;
   --vscode-textLink-foreground: #3b56d9 !important;
 }
@@ -257,12 +253,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.theme-light,
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light-theme,
 html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   color-scheme: dark !important;
-
-  --background: #191919 !important;
-  --content: #191919 !important;
-  --shell: #191919 !important;
   --shell-canvas: #1f1f1f !important;
-  --body-background: #191919 !important;
   --foreground: #fdfdfd !important;
 
   --sidebar: #1f1f1f !important;
@@ -283,8 +274,6 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   --muted: #212121 !important;
   --muted-foreground: #9c9395 !important;
   --placeholder: #776f71 !important;
-
-  --primary: #d97757 !important;
   --primary-foreground: #ffffff !important;
   --link: #8ab4f8 !important;
   --error: #ef8585 !important;
@@ -303,24 +292,24 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   --onyx-key: #3d3d3d !important;
 
   /* Harmonize Claudized-Antigravity accent/caret/selection tokens */
-  --fg-cursor: #d97757 !important;
+  --fg-cursor: var(--primary, #2F71E3) !important;
   --ag-user-bubble: #292929;
   --ag-composer-border: rgba(255, 255, 255, 0.14);
   --ag-composer-border-focus: rgba(250, 249, 245, 0.22);
-  --ag-accent-fill: #d97757;
-  --ag-accent-fill-hover: #e08668;
-  --ag-focus: rgba(217, 119, 87, 0.6);
-  --ag-selection: rgba(217, 119, 87, 0.30);
+  --ag-accent-fill: var(--primary, #2F71E3);
+  --ag-accent-fill-hover: color-mix(in srgb, var(--primary, #2F71E3) 82%, #ffffff);
+  --ag-focus: color-mix(in srgb, var(--primary, #2F71E3) 58%, transparent);
+  --ag-selection: color-mix(in srgb, var(--primary, #2F71E3) 28%, transparent);
   --ag-scroll-thumb: rgba(62, 62, 62, 0.9);
   --ag-scroll-thumb-active: rgba(113, 113, 113, 0.9);
   --ag-sidebar-text: #beb6b8;
   --ag-sidebar-text-strong: #fdfdfd;
   --ag-sidebar-label: #9c9395;
 
-  --focus-ring-color: rgba(217, 119, 87, 0.45) !important;
+  --focus-ring-color: color-mix(in srgb, var(--primary, #2F71E3) 48%, transparent) !important;
   --focus-ring-offset-color: #191919 !important;
-  --bg-selection: rgba(217, 119, 87, 0.30) !important;
-  --bg-selection-overlay: rgba(217, 119, 87, 0.24) !important;
+  --bg-selection: color-mix(in srgb, var(--primary, #2F71E3) 28%, transparent) !important;
+  --bg-selection-overlay: color-mix(in srgb, var(--primary, #2F71E3) 24%, transparent) !important;
   --bg-cursor-line: rgba(255, 255, 255, 0.05) !important;
 
   --ag-cs-canvas: #191919;
@@ -340,20 +329,20 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   --ag-cs-focus-ring: rgba(250, 249, 245, 0.22);
   --ag-cs-focus-halo: rgba(250, 249, 245, 0.09);
   --ag-cs-composer-shadow: 0 4px 12px rgba(0, 0, 0, 0.30), 0 1px 3px rgba(0, 0, 0, 0.15);
-  --ag-cs-accent: #d97757;
+  --ag-cs-accent: var(--primary, #2F71E3);
   --ag-cs-data-ink: #3b6ecf;
   --ag-cs-heat-empty: rgba(255, 255, 255, 0.11);
   --ag-cs-ripple-ink: #9c9395;
   --ag-cs-ripple-wave: #7fa6ff;
-  --ag-cs-effort-low: #c9866e;
-  --ag-cs-effort-med: #d97757;
-  --ag-cs-effort-high: #e89578;
-  --ag-cs-effort-xhigh: #f2b097;
+  --ag-cs-effort-low: color-mix(in srgb, var(--primary, #2F71E3) 65%, #38bdf8);
+  --ag-cs-effort-med: var(--primary, #2F71E3);
+  --ag-cs-effort-high: color-mix(in srgb, var(--primary, #2F71E3) 78%, #ffffff);
+  --ag-cs-effort-xhigh: #22d3ee;
   --ag-cs-tip-bg: #fdfdfd;
   --ag-cs-tip-fg: #191919;
-  --ag-cs-warn-fg: #c28d40;
-  --ag-cs-warn-border: rgba(217, 155, 56, 0.32);
-  --ag-cs-warn-bg: rgba(217, 155, 56, 0.08);
+  --ag-cs-warn-fg: #f59e0b;
+  --ag-cs-warn-border: rgba(245, 158, 11, 0.38);
+  --ag-cs-warn-bg: rgba(245, 158, 11, 0.10);
   --ag-cs-scroll: rgba(62, 62, 62, 0.9);
   --ag-cs-scroll-hover: rgba(113, 113, 113, 0.9);
 
@@ -363,8 +352,8 @@ html[data-ag-cs-style][data-ag-cs-palette="claude-dark"] > body.light {
   --vscode-sideBar-background: #1f1f1f !important;
   --vscode-panel-background: #191919 !important;
   --vscode-titleBar-activeBackground: #191919 !important;
-  --vscode-button-background: #d97757 !important;
-  --vscode-button-hoverBackground: #e08668 !important;
+  --vscode-button-background: var(--primary, #2F71E3) !important;
+  --vscode-button-hoverBackground: color-mix(in srgb, var(--primary, #2F71E3) 82%, #ffffff) !important;
   --vscode-textLink-foreground: #8ab4f8 !important;
 }
 
@@ -379,12 +368,7 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.theme-light,
 html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.light-theme,
 html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.light {
   color-scheme: light !important;
-
-  --background: #ffffff !important;
-  --content: #ffffff !important;
-  --shell: #ffffff !important;
   --shell-canvas: #fafafa !important;
-  --body-background: #ffffff !important;
   --foreground: #161616 !important;
 
   --sidebar: #fafafa !important;
@@ -405,8 +389,6 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.light {
   --muted: #f7f7f7 !important;
   --muted-foreground: #70696b !important;
   --placeholder: #91888b !important;
-
-  --primary: #d97757 !important;
   --primary-foreground: #ffffff !important;
   --link: #184f95 !important;
   --error: #dc3545 !important;
@@ -425,24 +407,24 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.light {
   --onyx-key: #ffffff !important;
 
   /* Harmonize Claudized-Antigravity accent/caret/selection tokens */
-  --fg-cursor: #d97757 !important;
+  --fg-cursor: var(--primary, #2F71E3) !important;
   --ag-user-bubble: #f4f2f3;
   --ag-composer-border: #dedede;
   --ag-composer-border-focus: rgba(20, 20, 19, 0.18);
-  --ag-accent-fill: #d97757;
-  --ag-accent-fill-hover: #c6613f;
-  --ag-focus: rgba(217, 119, 87, 0.55);
-  --ag-selection: rgba(217, 119, 87, 0.22);
+  --ag-accent-fill: var(--primary, #2F71E3);
+  --ag-accent-fill-hover: color-mix(in srgb, var(--primary, #2F71E3) 82%, #000000);
+  --ag-focus: color-mix(in srgb, var(--primary, #2F71E3) 55%, transparent);
+  --ag-selection: color-mix(in srgb, var(--primary, #2F71E3) 22%, transparent);
   --ag-scroll-thumb: rgba(213, 213, 213, 0.9);
   --ag-scroll-thumb-active: rgba(138, 138, 138, 0.8);
   --ag-sidebar-text: #504b4c;
   --ag-sidebar-text-strong: #161616;
   --ag-sidebar-label: #70696b;
 
-  --focus-ring-color: rgba(217, 119, 87, 0.45) !important;
+  --focus-ring-color: color-mix(in srgb, var(--primary, #2F71E3) 48%, transparent) !important;
   --focus-ring-offset-color: #ffffff !important;
-  --bg-selection: rgba(217, 119, 87, 0.22) !important;
-  --bg-selection-overlay: rgba(217, 119, 87, 0.18) !important;
+  --bg-selection: color-mix(in srgb, var(--primary, #2F71E3) 22%, transparent) !important;
+  --bg-selection-overlay: color-mix(in srgb, var(--primary, #2F71E3) 18%, transparent) !important;
   --bg-cursor-line: rgba(22, 22, 22, 0.04) !important;
 
   --ag-cs-canvas: #ffffff;
@@ -462,15 +444,15 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.light {
   --ag-cs-focus-ring: rgba(20, 20, 19, 0.18);
   --ag-cs-focus-halo: rgba(20, 20, 19, 0.065);
   --ag-cs-composer-shadow: 0 4px 12px rgba(20, 20, 19, 0.04), 0 1px 3px rgba(20, 20, 19, 0.02);
-  --ag-cs-accent: #d97757;
+  --ag-cs-accent: var(--primary, #2F71E3);
   --ag-cs-data-ink: #3b6ecf;
   --ag-cs-heat-empty: rgba(22, 22, 22, 0.09);
   --ag-cs-ripple-ink: #91888b;
   --ag-cs-ripple-wave: #3b6ef0;
-  --ag-cs-effort-low: #b86c52;
-  --ag-cs-effort-med: #c46343;
-  --ag-cs-effort-high: #d97757;
-  --ag-cs-effort-xhigh: #a34c30;
+  --ag-cs-effort-low: color-mix(in srgb, var(--primary, #2F71E3) 70%, #38bdf8);
+  --ag-cs-effort-med: var(--primary, #2F71E3);
+  --ag-cs-effort-high: color-mix(in srgb, var(--primary, #2F71E3) 82%, #000000);
+  --ag-cs-effort-xhigh: #0284c7;
   --ag-cs-tip-bg: #161616;
   --ag-cs-tip-fg: #ffffff;
   --ag-cs-warn-fg: #9a5b13;
@@ -485,8 +467,8 @@ html[data-ag-cs-style][data-ag-cs-palette="claude"] > body.light {
   --vscode-sideBar-background: #fafafa !important;
   --vscode-panel-background: #ffffff !important;
   --vscode-titleBar-activeBackground: #fafafa !important;
-  --vscode-button-background: #d97757 !important;
-  --vscode-button-hoverBackground: #c6613f !important;
+  --vscode-button-background: var(--primary, #2F71E3) !important;
+  --vscode-button-hoverBackground: color-mix(in srgb, var(--primary, #2F71E3) 82%, #000000) !important;
   --vscode-textLink-foreground: #184f95 !important;
 }
 
@@ -509,7 +491,7 @@ html[data-ag-cs-style][data-ag-cs-palette="host"] {
   --ag-cs-focus-ring: color-mix(in srgb, var(--foreground, #fff) 22%, transparent);
   --ag-cs-focus-halo: color-mix(in srgb, var(--foreground, #fff) 8%, transparent);
   --ag-cs-composer-shadow: 0 4px 12px rgba(0, 0, 0, 0.25);
-  --ag-cs-accent: var(--primary, #d97757);
+  --ag-cs-accent: var(--primary, #2F71E3);
   --ag-cs-data-ink: #3b6ecf;
   --ag-cs-heat-empty: color-mix(in srgb, var(--foreground, #fff) 11%, transparent);
   --ag-cs-ripple-ink: var(--muted-foreground, #88929f);
@@ -520,9 +502,9 @@ html[data-ag-cs-style][data-ag-cs-palette="host"] {
   --ag-cs-effort-xhigh: var(--primary, #4d6bfe);
   --ag-cs-tip-bg: var(--foreground, #fff);
   --ag-cs-tip-fg: var(--background, #191919);
-  --ag-cs-warn-fg: #c28d40;
-  --ag-cs-warn-border: rgba(217, 155, 56, 0.32);
-  --ag-cs-warn-bg: rgba(217, 155, 56, 0.08);
+  --ag-cs-warn-fg: #f59e0b;
+  --ag-cs-warn-border: rgba(245, 158, 11, 0.38);
+  --ag-cs-warn-bg: rgba(245, 158, 11, 0.10);
   --ag-cs-scroll: rgba(128, 128, 128, 0.35);
   --ag-cs-scroll-hover: rgba(128, 128, 128, 0.55);
 }

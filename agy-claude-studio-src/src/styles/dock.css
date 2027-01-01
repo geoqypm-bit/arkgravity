@@ -157,7 +157,7 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] .agy-inset-shell {
   border: 0;
   border-radius: 8px;
   background: transparent;
-  color: var(--ag-cs-accent, var(--primary, #d97757));
+  color: var(--ag-cs-accent, var(--primary, #2F71E3));
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -213,11 +213,11 @@ html[data-ag-cs-style][data-ag-cs-palette="obsidian"] .agy-inset-shell {
 }
 
 .ag-cs-toolbar-pin-btn.is-active {
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 14%, transparent);
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 14%, transparent);
 }
 
 .ag-cs-toolbar-pin-btn.is-active:hover {
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 20%, transparent);
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 20%, transparent);
 }
 
 .ag-cs-toolbar-pin-btn:active {
@@ -274,13 +274,13 @@ html[data-ag-cs-style] [role="menuitem"][data-ag-cs-has-pin="1"] {
 
 .ag-cs-menu-pin-btn.is-pinned {
   opacity: 1;
-  color: var(--ag-cs-accent, var(--primary, #d97757));
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 14%, transparent);
+  color: var(--ag-cs-accent, var(--primary, #2F71E3));
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 14%, transparent);
 }
 
 .ag-cs-menu-pin-btn.is-pinned:hover {
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 22%, transparent);
-  color: var(--ag-cs-accent, var(--primary, #d97757));
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 22%, transparent);
+  color: var(--ag-cs-accent, var(--primary, #2F71E3));
 }
 
 .ag-cs-menu-pin-btn:active {
@@ -348,7 +348,7 @@ html[data-ag-cs-dock-dragging="1"] iframe {
 
 .ag-cs-dock-resizer:hover,
 html[data-ag-cs-dock-dragging="1"] .ag-cs-dock-resizer {
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 38%, transparent);
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 38%, transparent);
 }
 
 .ag-cs-pinned-dock.is-collapsed .ag-cs-dock-resizer,
@@ -382,7 +382,7 @@ html[data-ag-cs-dock-dragging="1"] .ag-cs-dock-resizer {
 }
 
 .ag-cs-dock-spark {
-  color: var(--ag-cs-accent, var(--primary, #d97757));
+  color: var(--ag-cs-accent, var(--primary, #2F71E3));
   font-size: 13px;
   line-height: 1;
   flex-shrink: 0;
@@ -405,8 +405,8 @@ html[data-ag-cs-dock-dragging="1"] .ag-cs-dock-resizer {
   align-items: center;
   justify-content: center;
   border-radius: 6px;
-  color: var(--ag-cs-accent, var(--primary, #d97757));
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 12%, transparent);
+  color: var(--ag-cs-accent, var(--primary, #2F71E3));
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 12%, transparent);
   flex-shrink: 0;
 }
 
@@ -500,7 +500,7 @@ body.theme-dark .ag-cs-dock-upgrade-pill:hover:not(:disabled) {
   border: 0;
   border-radius: 7px;
   background: transparent;
-  color: var(--ag-cs-accent, var(--primary, #d97757));
+  color: var(--ag-cs-accent, var(--primary, #2F71E3));
   cursor: pointer;
   transition: background 120ms ease, transform 120ms ease;
 }
@@ -510,7 +510,7 @@ body.theme-dark .ag-cs-dock-upgrade-pill:hover:not(:disabled) {
 }
 
 .ag-cs-dock-expand-rail:hover {
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 13%, transparent);
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 13%, transparent);
 }
 
 .ag-cs-dock-expand-glyph {
@@ -569,9 +569,9 @@ body.theme-dark .ag-cs-dock-upgrade-pill:hover:not(:disabled) {
 }
 
 .ag-cs-dock-chat-exit-btn:hover {
-  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 10%, transparent);
-  border-color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #d97757)) 38%, var(--border, rgba(128, 128, 128, 0.2)));
-  color: var(--ag-cs-accent, var(--primary, #d97757));
+  background: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 10%, transparent);
+  border-color: color-mix(in srgb, var(--ag-cs-accent, var(--primary, #2F71E3)) 38%, var(--border, rgba(128, 128, 128, 0.2)));
+  color: var(--ag-cs-accent, var(--primary, #2F71E3));
 }
 
 .ag-cs-dock-chat-exit-btn:active {

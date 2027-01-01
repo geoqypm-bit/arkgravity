@@ -1954,7 +1954,7 @@
   const TOOLBAR_PIN_SVG =
     '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 4h8"/><path d="M9.5 4v6L6.5 13.5V15h11v-1.5L14.5 10V4"/><path d="M12 15v6"/></svg>';
   const TOOLBAR_STUDIO_SPARK_SVG =
-    '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="color:var(--ag-cs-accent,var(--primary,#d97757))"><path d="M12 2.5 14.35 9.65 21.5 12l-7.15 2.35L12 21.5l-2.35-7.15L2.5 12l7.15-2.35Z"/></svg>';
+    '<svg width="15" height="15" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" style="color:var(--ag-cs-accent,var(--primary,#2F71E3))"><path d="M12 2.5 14.35 9.65 21.5 12l-7.15 2.35L12 21.5l-2.35-7.15L2.5 12l7.15-2.35Z"/></svg>';
   const TOOLBAR_FALLBACK_PLUGIN_SVG =
     '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.5 3.5a2.5 2.5 0 0 1 2.5 2.5v1.5h1.5a2 2 0 0 1 2 2v3h-1.5a2.5 2.5 0 0 0 0 5H20.5v1a2 2 0 0 1-2 2h-3v-1.5a2.5 2.5 0 0 0-5 0V20.5H5.5a2 2 0 0 1-2-2v-3H5a2.5 2.5 0 0 0 0-5H3.5v-1a2 2 0 0 1 2-2H12V6a2.5 2.5 0 0 1 2.5-2.5Z"/></svg>';
 
